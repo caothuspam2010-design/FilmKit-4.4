@@ -1,14 +1,22 @@
-# FilmKit v1.9.0 - Ứng dụng xem phim Online cho Android 4.4 KitKat & Android TV Box
+# FilmKit v1.9.1 - Ứng dụng xem phim Online cho Android 4.4 KitKat & Android TV Box
 
-Ứng dụng xem phim trực tuyến được thiết kế và tối ưu hóa chuyên sâu dành riêng cho hệ điều hành **Android 4.4 KitKat (API level 19)** trở lên và các dòng Android TV Box thế hệ cũ, giữ lại **8 nguồn phát trực tiếp HLS ổn định đã xác thực** và tích hợp **tự động kiểm tra, tải và cài đặt bản cập nhật từ GitHub**.
+Ứng dụng xem phim trực tuyến được thiết kế và tối ưu hóa chuyên sâu dành riêng cho hệ điều hành **Android 4.4 KitKat (API level 19)** trở lên và các dòng Android TV Box thế hệ cũ, giữ lại **8 nguồn phát trực tiếp HLS ổn định đã xác thực** và tích hợp **tự động kiểm tra, tải và cài đặt bản cập nhật từ GitHub** với thư viện **Conscrypt BoringSSL (TLS 1.3 / TLS 1.2 AEAD GCM)**.
 
 ---
 
-## 📱 File APK mới nhất (v1.9.0)
+## 📱 File APK mới nhất (v1.9.1)
 * **GitHub Releases**: [https://github.com/caothuspam2010-design/FilmKit-4.4/releases/latest](https://github.com/caothuspam2010-design/FilmKit-4.4/releases/latest)
 * **Link cập nhật tự động (gắn sẵn trong app)**: `https://raw.githubusercontent.com/caothuspam2010-design/FilmKit-4.4/main/version.json`
-* **Tên file**: `FilmKit-v1.9.0-Android4.4.apk` (và bản sao `FilmKit-Android4.4.apk` tại thư mục gốc sau khi build)
-* **Phiên bản**: Version Code: `28` - Version Name: `1.9.0`
+* **Tên file**: `FilmKit-v1.9.1-Android4.4.apk` (và bản sao `FilmKit-Android4.4.apk` tại thư mục gốc sau khi build)
+* **Phiên bản**: Version Code: `29` - Version Name: `1.9.1`
+
+---
+
+## 🚀 Các nâng cấp mới trong phiên bản v1.9.1
+
+* **Khắc phục triệt để lỗi `SSL23_GET_SERVER_HELLO:sslv3 alert handshake failure` trên Android 4.4.2**:
+  * Đóng gói `org.conscrypt:conscrypt-android:2.5.3` (BoringSSL TLS 1.3 + TLS 1.2 AEAD GCM/ChaCha20) và đăng ký ở vị trí Provider ưu tiên #1 trong `FilmApplication.onCreate()` trước khi khởi tạo `ApiClient` và `SSLContext`.
+  * Nâng cấp `TLSSocketFactory` và `ApiClient` hỗ trợ `TLSv1.3` + `TLSv1.2`, SNI trực tiếp qua `Conscrypt.setHostname()` và `Protocol.HTTP_1_1`, giúp Android 4.4.2 kết nối ổn định tới GitHub (`raw.githubusercontent.com`, `github.com`, `release-assets.githubusercontent.com`) và toàn bộ CDN phát video hiện đại.
 
 ---
 
@@ -159,4 +167,4 @@
 ```powershell
 powershell -ExecutionPolicy Bypass -File build_apk.ps1
 ```
-File APK đầu ra nằm tại: `app\build\outputs\apk\debug\FilmKit-v1.9.0-Android4.4.apk` và được sao chép tự động ra thư mục gốc: `FilmKit-v1.9.0-Android4.4.apk` & `FilmKit-Android4.4.apk`.
+File APK đầu ra nằm tại: `app\build\outputs\apk\debug\FilmKit-v1.9.1-Android4.4.apk` và được sao chép tự động ra thư mục gốc: `FilmKit-v1.9.1-Android4.4.apk` & `FilmKit-Android4.4.apk`.

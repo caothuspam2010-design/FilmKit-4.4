@@ -58,19 +58,20 @@ public class ApiClient {
                 .writeTimeout(15, TimeUnit.SECONDS)
                 .retryOnConnectionFailure(true);
 
-        // Hỗ trợ TLS 1.2 & chứng chỉ hiện đại (GTS, Cloudflare, Let's Encrypt) trên Android 4.4
+        // Hỗ trợ TLS 1.3 & TLS 1.2 (Conscrypt BoringSSL + chứng chỉ hiện đại GitHub/Fastly/Cloudflare/GTS) trên Android 4.4
         try {
             TrustAllManager trustAllManager = new TrustAllManager();
             TLSSocketFactory tlsSocketFactory = new TLSSocketFactory(new TrustManager[]{trustAllManager});
             builder.sslSocketFactory(tlsSocketFactory, trustAllManager);
             builder.hostnameVerifier(trustAllManager);
+            builder.protocols(Collections.singletonList(Protocol.HTTP_1_1));
 
-            ConnectionSpec tls12Spec = new ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS)
-                    .tlsVersions(TlsVersion.TLS_1_2)
+            ConnectionSpec modernTlsSpec = new ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS)
+                    .tlsVersions(TlsVersion.TLS_1_3, TlsVersion.TLS_1_2)
                     .allEnabledCipherSuites()
                     .build();
 
-            builder.connectionSpecs(Arrays.asList(tls12Spec, ConnectionSpec.CLEARTEXT));
+            builder.connectionSpecs(Arrays.asList(modernTlsSpec, ConnectionSpec.CLEARTEXT));
         } catch (Exception e) {
             Log.e(TAG, "Error enabling TLS/SSL support", e);
         }

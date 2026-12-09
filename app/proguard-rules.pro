@@ -5,7 +5,9 @@
 }
 -keep class com.filmkit.android44.model.** { *; }
 
-# OkHttp
+# OkHttp & Conscrypt (TLS 1.3/1.2 on Android 4.4)
+-keep class org.conscrypt.** { *; }
+-dontwarn org.conscrypt.**
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -dontwarn javax.annotation.**

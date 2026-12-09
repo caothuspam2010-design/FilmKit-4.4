@@ -1,14 +1,28 @@
 package com.filmkit.android44;
 
 import android.content.Context;
+import android.os.Build;
+import android.util.Log;
+
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.multidex.MultiDex;
 import androidx.multidex.MultiDexApplication;
 
 import com.filmkit.android44.network.ApiClient;
+import com.filmkit.android44.network.TLSSocketFactory;
+import com.filmkit.android44.network.TrustAllManager;
 import com.filmkit.android44.util.AppErrorLogger;
 
+import org.conscrypt.Conscrypt;
+
+import java.security.Security;
+
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManager;
+
 public class FilmApplication extends MultiDexApplication {
+    private static final String TAG = "FilmApplication";
     private static FilmApplication instance;
 
     @Override
@@ -25,20 +39,34 @@ public class FilmApplication extends MultiDexApplication {
         // Enable vector drawables on KitKat
         AppCompatDelegate.setCompatVectorFromResourcesEnabled(true);
 
-        // Pre-initialize ApiClient to configure TLS 1.2
-        ApiClient.getInstance();
-
-        // Globally set default SSLSocketFactory for all HttpsURLConnection (ExoPlayer DefaultHttpDataSource)
-        try {
-            com.filmkit.android44.network.TLSSocketFactory tlsSocketFactory = new com.filmkit.android44.network.TLSSocketFactory();
-            com.filmkit.android44.network.TrustAllManager trustAll = new com.filmkit.android44.network.TrustAllManager();
-            javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(tlsSocketFactory);
-            javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier(trustAll);
-        } catch (Exception e) {
-            android.util.Log.e("FilmApplication", "Error configuring global TLS 1.2", e);
-            AppErrorLogger.logError(this, AppErrorLogger.CATEGORY_SOURCE,
-                    "TLS 1.2 Init", "Lỗi cấu hình TLS 1.2 mặc định", e.toString());
+        // Install Conscrypt (BoringSSL TLS 1.3 + TLS 1.2 AEAD GCM/ChaCha20) BEFORE any SSLContext/OkHttp init
+        // Fixes SSL23_GET_SERVER_HELLO:sslv3 alert handshake failure on Android 4.4.2 (GitHub/Fastly/Cloudflare)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            try {
+                Security.insertProviderAt(Conscrypt.newProvider(), 1);
+            } catch (Throwable t) {
+                Log.w(TAG, "Conscrypt provider unavailable, falling back to system TLS", t);
+                AppErrorLogger.logError(this, AppErrorLogger.CATEGORY_SOURCE,
+                        "Conscrypt Init", "Không nạp được thư viện Conscrypt TLS", t.toString());
+            }
         }
+
+        // Globally set default SSLContext & SSLSocketFactory for HttpsURLConnection and ExoPlayer
+        try {
+            TrustAllManager trustAll = new TrustAllManager();
+            SSLContext modernCtx = TLSSocketFactory.createModernSslContext(new TrustManager[]{trustAll});
+            SSLContext.setDefault(modernCtx);
+            TLSSocketFactory tlsSocketFactory = new TLSSocketFactory(modernCtx);
+            HttpsURLConnection.setDefaultSSLSocketFactory(tlsSocketFactory);
+            HttpsURLConnection.setDefaultHostnameVerifier(trustAll);
+        } catch (Exception e) {
+            Log.e(TAG, "Error configuring global TLS 1.2/1.3", e);
+            AppErrorLogger.logError(this, AppErrorLogger.CATEGORY_SOURCE,
+                    "TLS Init", "Lỗi cấu hình TLS 1.2/1.3 mặc định", e.toString());
+        }
+
+        // Pre-initialize ApiClient AFTER Conscrypt is registered
+        ApiClient.getInstance();
 
         final Thread.UncaughtExceptionHandler defaultHandler = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {

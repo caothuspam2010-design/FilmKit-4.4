@@ -37,7 +37,7 @@
             android:paddingEnd="5dp"
             android:paddingTop="2dp"
             android:paddingBottom="2dp"
-            android:text="v1.9.0"
+            android:text="v1.9.1"
             android:textColor="@color/text_white"
             android:textSize="9sp"
             android:textStyle="bold" />
@@ -754,7 +754,7 @@
                     android:id="@+id/tvAppInfoVersion"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="FilmKit v1.9.0 • Android 4.4 KitKat"
+                    android:text="FilmKit v1.9.1 • Android 4.4 KitKat"
                     android:textColor="@color/primary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
