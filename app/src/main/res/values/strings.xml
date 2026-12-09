@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FilmKit 4.4</string>
+    <string name="nav_home">Trang chủ</string>
+    <string name="nav_history">Lịch sử</string>
+    <string name="nav_search">Tìm kiếm</string>
+    <string name="nav_library">Tủ phim</string>
+    <string name="nav_favorites">Yêu thích</string>
+    
+    <string name="section_continue_watching">🕒 Tiếp Tục Xem</string>
+    <string name="view_all_history">Xem tất cả lịch sử ›</string>
+    <string name="section_latest">Phim Mới Cập Nhật</string>
+    <string name="section_thuyet_minh">🎙️ Phim Thuyết Minh Tuyển Chọn</string>
+    <string name="section_long_tieng">🔊 Phim Lồng Tiếng Việt</string>
+    <string name="section_single">Phim Lẻ Hot</string>
+    <string name="section_series">Phim Bộ Hay</string>
+    <string name="section_anime">Hoạt Hình - Anime</string>
+    <string name="view_all">Xem tất cả</string>
+    
+    <string name="search_hint">Nhập tên phim để tìm kiếm...</string>
+    <string name="search_no_results">Không tìm thấy kết quả nào phù hợp</string>
+    <string name="tab_favorites">Phim yêu thích</string>
+    <string name="tab_history">Lịch sử xem</string>
+    <string name="no_favorites">Chưa có phim yêu thích nào</string>
+    <string name="no_history">Chưa có lịch sử xem phim</string>
+    <string name="clear_history">Xóa lịch sử</string>
+    
+    <string name="watch_now">Xem Phim</string>
+    <string name="resume_watch">Tiếp tục xem</string>
+    <string name="add_favorite">Yêu thích</string>
+    <string name="added_favorite">Đã thích</string>
+    <string name="synopsis">Nội dung phim</string>
+    <string name="episodes">Danh sách tập</string>
+    <string name="server">Nguồn phát: </string>
+    <string name="loading">Đang tải...</string>
+    <string name="error_loading">Có lỗi xảy ra khi tải dữ liệu. Nhấn để thử lại.</string>
+    <string name="retry">Thử lại</string>
+    <string name="next_episode">Tập tiếp theo</string>
+    <string name="playback_error">Không thể phát video này. Đang thử lại...</string>
+</resources>

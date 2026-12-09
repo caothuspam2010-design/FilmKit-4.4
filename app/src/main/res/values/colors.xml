@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary">#E50914</color>
+    <color name="primary_dark">#B20710</color>
+    <color name="accent">#FF2A36</color>
+    
+    <color name="bg_main">#0F1015</color>
+    <color name="bg_card">#1A1C24</color>
+    <color name="bg_surface">#222530</color>
+    <color name="bg_surface_light">#2D3140</color>
+    
+    <color name="text_white">#FFFFFF</color>
+    <color name="text_gray">#9E9E9E</color>
+    <color name="text_light_gray">#CCCCCC</color>
+    <color name="divider">#2A2E3D</color>
+    
+    <color name="badge_quality">#E50914</color>
+    <color name="badge_episode">#00C853</color>
+    <color name="badge_lang">#2979FF</color>
+    
+    <color name="transparent">#00000000</color>
+    <color name="black_overlay">#90000000</color>
+    <color name="player_overlay">#B0000000</color>
+</resources>

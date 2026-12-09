@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="140dp"
+    android:layout_height="wrap_content"
+    android:layout_marginEnd="10dp"
+    android:padding="3dp"
+    android:background="@drawable/bg_card_focus"
+    android:descendantFocusability="blocksDescendants"
+    android:clickable="true"
+    android:focusable="true"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="195dp"
+        android:background="@drawable/bg_card_corner">
+
+        <!-- Movie Poster -->
+        <ImageView
+            android:id="@+id/ivPoster"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop" />
+
+        <!-- Gradient bottom overlay -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="60dp"
+            android:layout_gravity="bottom"
+            android:background="@drawable/bg_gradient_overlay" />
+
+        <!-- Quick Remove button (top-right) -->
+        <ImageView
+            android:id="@+id/btnRemove"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:layout_gravity="top|end"
+            android:layout_margin="4dp"
+            android:background="@drawable/bg_badge_quality"
+            android:contentDescription="Xóa"
+            android:focusable="false"
+            android:padding="5dp"
+            app:srcCompat="@drawable/ic_pause" />
+
+        <!-- Center Play Overlay Icon -->
+        <ImageView
+            android:id="@+id/ivPlayOverlay"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_player_control_btn"
+            android:contentDescription="@null"
+            android:focusable="false"
+            android:padding="8dp"
+            app:srcCompat="@drawable/ic_play" />
+
+        <!-- Episode badge at top-left -->
+        <TextView
+            android:id="@+id/tvEpisodeBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:layout_margin="5dp"
+            android:background="@drawable/bg_badge_episode"
+            android:paddingStart="6dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="6dp"
+            android:paddingBottom="2dp"
+            android:textColor="@color/text_white"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            tools:text="Tập 5" />
+
+        <!-- Progress bar directly at bottom edge of poster -->
+        <ProgressBar
+            android:id="@+id/progressBar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="5dp"
+            android:layout_gravity="bottom"
+            android:max="100"
+            android:progress="65"
+            android:progressDrawable="@drawable/bg_badge_quality" />
+    </FrameLayout>
+
+    <!-- Movie Title -->
+    <TextView
+        android:id="@+id/tvTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="@color/text_white"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        tools:text="Đấu Phá Thương Khung" />
+
+    <!-- Progress text & status -->
+    <TextView
+        android:id="@+id/tvProgress"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:textColor="@color/badge_episode"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        tools:text="Đã xem 65% • Tập 5" />
+
+    <!-- Continue Watch Button -->
+    <Button
+        android:id="@+id/btnResume"
+        android:layout_width="match_parent"
+        android:layout_height="30dp"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/bg_button_primary"
+        android:text="▶ Xem tiếp"
+        android:textColor="@color/text_white"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:focusable="false" />
+</LinearLayout>
+

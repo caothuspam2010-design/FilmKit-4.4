@@ -1,0 +1,6 @@
+{
+  "versionCode": 28,
+  "versionName": "1.9.0",
+  "apkUrl": "https://github.com/caothuspam2010-design/FilmKit-4.4/releases/download/v1.9.0/FilmKit-v1.9.0-Android4.4.apk",
+  "changelog": "- Gắn sẵn link tự động cập nhật từ GitHub (caothuspam2010-design/FilmKit-4.4): mỗi khi có bản mới tự động tải APK và mở trình cài đặt ngay trên TV/điện thoại\n- Kiểm tra & xác thực trực tiếp toàn bộ 8 nguồn phát HLS (PhimAPI/KKPhim, HHTM.shop, HH3DHay.shop, YanHH3D.you, Tu Tiên TV, Trạm HH3D, PhimMoi, TVHay)\n- Khắc phục lỗi rò rỉ kết nối OkHttpMediaDataSource (401/403 retry & 416 range), sửa lỗi trích xuất og:image và luồng ok.ru trên TVHay, ưu tiên M3U8 trực tiếp trên HHTM/HH3DHay\n- Bổ sung DNS dự phòng cho v11..v16.streamvsmov.com và cụm máy chủ GitHub, sửa lỗi lưu cache tập khi phát tiếp lịch sử và chống ghi đè danh sách khi chuyển server nhanh"
+}

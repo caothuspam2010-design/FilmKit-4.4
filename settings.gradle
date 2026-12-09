@@ -1,0 +1,2 @@
+rootProject.name = "FilmKit44"
+include ':app'

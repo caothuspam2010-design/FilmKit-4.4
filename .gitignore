@@ -1,0 +1,25 @@
+# Gradle / Android build artifacts
+.gradle/
+build/
+app/build/
+captures/
+local.properties
+*.apk
+*.ap_
+*.aab
+*.dex
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local audit dumps & backups
+error_backups/
+Checkloi_*.txt
+PlayerActivity_source.txt
+ui_util_source.txt
+New Text Document.txt
+check_all_in_one.bat
