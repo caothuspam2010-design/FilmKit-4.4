@@ -414,9 +414,11 @@ public final class SourceUtils {
         if (lower.contains("stream-plain")) {
             return true;
         }
-        // Tránh nhận nhầm trang HTML bọc data-obf/data-stream trên streamrpt1/streamrpt2 là luồng phát thuần
+        // Tránh nhận nhầm trang HTML bọc data-obf/data-stream trên streamrpt1/streamrpt2 (/o1/, /o2/, /embed/, /stream/play/) là luồng phát thuần
         if (lower.contains("streamrpt")) {
             return lower.contains(".m3u8/stream")
+                    || lower.contains("/stream/m3u8/")
+                    || (lower.contains("/file/") && lower.contains(".m3u8"))
                     || lower.endsWith("/stream")
                     || lower.contains("/stream?")
                     || lower.endsWith(".mp4")
@@ -680,7 +682,7 @@ public final class SourceUtils {
             }
             if (lower.contains("hhtm") || lower.contains("streamrpt") || lower.contains("defifa")) {
                 if (slugLower.startsWith("hh3dhay_")) return "https://hh3dhay.shop/";
-                if (slugLower.startsWith("yanhh3dyou_")) return "https://yanhh3d.you/";
+                if (slugLower.startsWith("yanhh3dyou_") || slugLower.startsWith("yanhh3d_")) return "https://yanhh3d.you/";
                 return "https://hhtm.shop/";
             }
             if (lower.contains("tvhayd.pro") || lower.contains("starzd")) {

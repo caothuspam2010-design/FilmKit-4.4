@@ -64,9 +64,18 @@ public class FallbackDns implements Dns {
         registerHost("phimmoichill.org", new int[]{66, 29, 132, 25});
         registerHost("hhtm.shop", new int[]{172, 67, 133, 57}, new int[]{104, 21, 5, 87});
         registerHost("hhtm.club", new int[]{172, 67, 161, 35}, new int[]{104, 21, 9, 175});
+        registerHost("scontent-sin2-2-xx.streamrpt2.site", new int[]{104, 21, 71, 186}, new int[]{172, 67, 148, 17});
+        registerHost("scontent-sin2-3-xx.streamrpt2.site", new int[]{104, 21, 71, 186}, new int[]{172, 67, 148, 17});
+        registerHost("scontent-sin2-4-xx.streamrpt2.site", new int[]{104, 21, 71, 186}, new int[]{172, 67, 148, 17});
+        registerHost("scontent-sin2-6-xx.streamrpt2.site", new int[]{104, 21, 71, 186}, new int[]{172, 67, 148, 17});
         registerHost("scontent-sin2-7-xx.streamrpt2.site", new int[]{104, 21, 71, 186}, new int[]{172, 67, 148, 17});
+        registerHost("scontent-sin2-8-xx.streamrpt2.site", new int[]{104, 21, 71, 186}, new int[]{172, 67, 148, 17});
         registerHost("scontent-sin2-9-xx.streamrpt2.site", new int[]{172, 67, 148, 17}, new int[]{104, 21, 71, 186});
         registerHost("scontent-sin2-10-xx.streamrpt2.site", new int[]{172, 67, 148, 17}, new int[]{104, 21, 71, 186});
+        registerHost("sf16-ads-format-sign.tiktokcdn.com", new int[]{113, 171, 10, 208}, new int[]{113, 171, 10, 218});
+        registerHost("sf19-ads-format-sign.tiktokcdn.com", new int[]{140, 248, 130, 73});
+        registerHost("p16-ad-site-sign-sg.tiktokcdn.com", new int[]{113, 171, 10, 216}, new int[]{113, 171, 10, 232});
+        registerHost("p19-ad-site-sign-sg.tiktokcdn.com", new int[]{140, 248, 130, 73});
         registerHost("vsmov.com", new int[]{172, 67, 196, 164}, new int[]{104, 21, 68, 153});
         registerHost("v8.streamvsmov.com", new int[]{104, 21, 35, 152}, new int[]{172, 67, 176, 254});
         registerHost("v9.streamvsmov.com", new int[]{104, 21, 35, 152}, new int[]{172, 67, 176, 254});

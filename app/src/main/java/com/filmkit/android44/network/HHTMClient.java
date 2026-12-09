@@ -61,11 +61,11 @@ public class HHTMClient {
     private final String displayName;
 
     private HHTMClient(String baseUrl, String prefixSlug, String displayName) {
-        // Origin occasionally stalls; fail fast in 6-8s so callers don't block 35s
+        // Origin occasionally stalls; fail reasonably fast while tolerating KitKat TLS/Wi-Fi latency
         this.okHttpClient = ApiClient.getInstance().getOkHttpClient().newBuilder()
-                .connectTimeout(6, TimeUnit.SECONDS)
-                .readTimeout(8, TimeUnit.SECONDS)
-                .writeTimeout(6, TimeUnit.SECONDS)
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
+                .writeTimeout(10, TimeUnit.SECONDS)
                 .build();
         this.mainHandler = new Handler(Looper.getMainLooper());
         this.baseUrl = baseUrl;
@@ -643,6 +643,10 @@ public class HHTMClient {
         fetchAndDecodePlainM3U8(current.getCheckUrl(), new ApiClient.ApiCallback<String>() {
             @Override
             public void onSuccess(String directStreamUrl) {
+                if (!SourceUtils.isDirectPlayableStream(directStreamUrl)) {
+                    resolveFirstWorkingQuality(qualities, index + 1, callback);
+                    return;
+                }
                 current.setUrl(directStreamUrl);
                 current.setResolved(true);
                 if (index > 0) {
@@ -659,16 +663,28 @@ public class HHTMClient {
         });
     }
 
+    static boolean isUnsupportedEmbedHost(String url) {
+        if (url == null || url.isEmpty()) return false;
+        String lower = url.toLowerCase();
+        return lower.contains("dailymotion")
+                || lower.contains("abysscdn")
+                || lower.contains("abyssplayer")
+                || lower.contains("hydrax")
+                || lower.contains("youtube")
+                || lower.contains("drive.google");
+    }
+
     static int getQualityRank(String name, String url) {
         if (name == null) return 0;
         String lowerUrl = url != null ? url.toLowerCase() : "";
 
-        if (lowerUrl.contains("dailymotion") || lowerUrl.contains("abysscdn")
-                || lowerUrl.contains("youtube") || lowerUrl.contains("drive.google")) {
+        if (isUnsupportedEmbedHost(lowerUrl)) {
             return -100;
         }
+        // play-fb trả về MP4 720p trực tiếp từ fbcdn.net: xếp dưới 1080/1080-/1080+ HLS nhưng trên 4K/2K
+        // để KitKat TV Box tự động rơi về 720p MP4 mượt khi bộ giải mã phần cứng không chạy nổi 2534x1080/4K L5.0
         if (lowerUrl.contains("play-fb")) {
-            return -50;
+            return 260;
         }
 
         int base = 0;
@@ -681,11 +697,11 @@ public class HHTMClient {
         if (n.equals("1080-")) return base + 98;
         if (n.contains("1080") && !n.contains("+")) return base + 100;
         if (n.contains("1080+")) return base + 90;
-        if (n.equals("4K")) return base + 87;
-        if (n.contains("4K")) return base + 85;
-        if (n.contains("2K")) return base + 80;
         if (n.contains("HD") || n.contains("720")) return base + 70;
-        if (n.contains("480")) return base + 50;
+        if (n.contains("2K")) return base + 55;
+        if (n.equals("4K")) return base + 50;
+        if (n.contains("4K")) return base + 48;
+        if (n.contains("480")) return base + 40;
         if (n.contains("360")) return base + 30;
         if (n.contains("TRAILER")) return base - 10;
         return base + 10;
@@ -731,10 +747,14 @@ public class HHTMClient {
             return;
         }
 
-        // Tránh tải toàn bộ file video MP4 nhị phân vào bộ nhớ; còn .m3u8 cần kiểm tra phòng trường hợp HTML bọc data-obf/data-stream
-        if ((lower.endsWith(".mp4") || lower.contains(".mp4?")
-                || lower.contains("stream-plain") || lower.endsWith("/stream"))
-                && !lower.contains("/embed/") && !lower.contains("play-fb")) {
+        if (isUnsupportedEmbedHost(lower)) {
+            postError(callback, "Bỏ qua nguồn nhúng không hỗ trợ ExoPlayer");
+            return;
+        }
+
+        // Tránh tải toàn bộ file video MP4 nhị phân hoặc playlist M3U8 trực tiếp vào bộ nhớ;
+        // còn các trang HTML wrapper streamrpt2 (/o1/, /o2/, /embed/, /play-fb/) cần tải để bóc luồng thật
+        if (SourceUtils.isDirectPlayableStream(trimmedUrl)) {
             postSuccess(callback, trimmedUrl);
             return;
         }
@@ -773,60 +793,9 @@ public class HHTMClient {
                     }
 
                     String html = body.string();
-                    if (html.trim().startsWith("#EXTM3U")) {
-                        postSuccess(callback, trimmedUrl);
-                        return;
-                    }
-
-                    // 1. Giải mã data-obf="eyJ..." -> pU (stream-plain)
-                    Pattern obfPattern = Pattern.compile("(?i)data-obf=\"([^\"]+)\"");
-                    Matcher om = obfPattern.matcher(html);
-                    if (om.find()) {
-                        String base64Str = om.group(1).trim();
-                        byte[] decodedBytes = Base64.decode(base64Str, Base64.DEFAULT);
-                        String jsonStr = new String(decodedBytes, "UTF-8");
-                        JSONObject json = new JSONObject(jsonStr);
-
-                        String plainUrl = json.optString("pU");
-                        if (plainUrl.isEmpty()) {
-                            plainUrl = json.optString("sU");
-                        }
-
-                        if (!plainUrl.isEmpty()) {
-                            plainUrl = plainUrl.replace("\\/", "/");
-                            postSuccess(callback, plainUrl);
-                            return;
-                        }
-                    }
-
-                    // 2. Thuộc tính data-stream="..." (streamrpt2.site trả về playlist #EXTM3U tại URL này)
-                    Pattern streamAttrPattern = Pattern.compile("(?i)data-stream=[\"']([^\"']+)[\"']");
-                    Matcher sam = streamAttrPattern.matcher(html);
-                    if (sam.find()) {
-                        String rawStreamUrl = sam.group(1).trim().replace("\\/", "/");
-                        String dataStreamUrl = rawStreamUrl.startsWith("http")
-                                ? rawStreamUrl
-                                : SourceUtils.normalizeUrl(rawStreamUrl, baseUrl);
-                        if (!dataStreamUrl.isEmpty()) {
-                            postSuccess(callback, dataStreamUrl);
-                            return;
-                        }
-                    }
-
-                    // 3. Link M3U8 trực tiếp trong script/HTML
-                    Pattern m3u8Pattern = Pattern.compile("(?i)[`\"'](https?://[^`\"']+\\.m3u8(?:\\?[^`\"']*)?)[`\"']");
-                    Matcher mm = m3u8Pattern.matcher(html);
-                    if (mm.find()) {
-                        String streamUrl = mm.group(1).replace("\\/", "/").replace("${storage}", "drive");
-                        postSuccess(callback, streamUrl);
-                        return;
-                    }
-
-                    // 4. Link MP4 trực tiếp
-                    Pattern mp4Pattern = Pattern.compile("(?i)[`\"'](https?://[^`\"']+\\.mp4(?:\\?[^`\"']*)?)[`\"']");
-                    Matcher mp4m = mp4Pattern.matcher(html);
-                    if (mp4m.find()) {
-                        postSuccess(callback, mp4m.group(1).replace("\\/", "/"));
+                    String extracted = extractDirectStreamFromStreamPageHtml(html, trimmedUrl, baseUrl);
+                    if (extracted != null && !extracted.isEmpty()) {
+                        postSuccess(callback, extracted);
                         return;
                     }
 
@@ -838,6 +807,113 @@ public class HHTMClient {
                 }
             }
         });
+    }
+
+    static String extractDirectStreamFromStreamPageHtml(String html, String streamPageUrl, String fallbackOrigin) {
+        if (html == null || html.isEmpty()) {
+            return null;
+        }
+        if (html.trim().startsWith("#EXTM3U")) {
+            return streamPageUrl;
+        }
+
+        String streamOrigin = extractOrigin(streamPageUrl, fallbackOrigin);
+        String storageParam = extractQueryParam(streamPageUrl, "storage");
+        if (storageParam == null || storageParam.isEmpty()) {
+            storageParam = "drive";
+        }
+
+        // 1. Giải mã data-obf="eyJ..." -> pU (stream-plain)
+        Pattern obfPattern = Pattern.compile("(?i)data-obf=[\"']([^\"']+)[\"']");
+        Matcher om = obfPattern.matcher(html);
+        if (om.find()) {
+            try {
+                String base64Str = om.group(1).trim();
+                byte[] decodedBytes = Base64.decode(base64Str, Base64.DEFAULT);
+                String jsonStr = new String(decodedBytes, "UTF-8");
+                JSONObject json = new JSONObject(jsonStr);
+
+                String plainUrl = json.optString("pU");
+                if (plainUrl.isEmpty()) {
+                    plainUrl = json.optString("sU");
+                }
+                if (!plainUrl.isEmpty()) {
+                    plainUrl = SourceUtils.normalizeUrl(plainUrl.replace("\\/", "/"), streamOrigin);
+                    if (!plainUrl.isEmpty() && !SourceUtils.isBrokenPlaceholderUrl(plainUrl)) {
+                        return plainUrl;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        // 2. Thuộc tính data-stream="..." (streamrpt2.site trả về playlist #EXTM3U tại URL này)
+        Pattern streamAttrPattern = Pattern.compile("(?i)data-stream=[\"']([^\"']+)[\"']");
+        Matcher sam = streamAttrPattern.matcher(html);
+        if (sam.find()) {
+            String rawStreamUrl = sam.group(1).trim().replace("\\/", "/").replace("&amp;", "&");
+            String dataStreamUrl = SourceUtils.normalizeUrl(rawStreamUrl, streamOrigin);
+            if (!dataStreamUrl.isEmpty() && !SourceUtils.isBrokenPlaceholderUrl(dataStreamUrl)) {
+                return dataStreamUrl;
+            }
+        }
+
+        // 3. Link M3U8 trực tiếp trong script/HTML (ưu tiên đường dẫn phát thẳng như /stream/m3u8/... hoặc /file/.../master.m3u8)
+        Pattern m3u8Pattern = Pattern.compile("(?i)[`\"']((?:https?://|/)[^`\"'\\s<>]+\\.m3u8(?:\\?[^`\"'\\s<>]*)?)[`\"']");
+        Matcher mm = m3u8Pattern.matcher(html);
+        String fallbackM3u8 = null;
+        while (mm.find()) {
+            String candidate = mm.group(1)
+                    .replace("\\/", "/")
+                    .replace("&amp;", "&")
+                    .replace("${storage}", storageParam);
+            candidate = SourceUtils.normalizeUrl(candidate, streamOrigin);
+            if (candidate.isEmpty() || candidate.equalsIgnoreCase(streamPageUrl)
+                    || SourceUtils.isBrokenPlaceholderUrl(candidate)) {
+                continue;
+            }
+            if (SourceUtils.isDirectPlayableStream(candidate)) {
+                return candidate;
+            }
+            if (fallbackM3u8 == null) {
+                fallbackM3u8 = candidate;
+            }
+        }
+        if (fallbackM3u8 != null) {
+            return fallbackM3u8;
+        }
+
+        // 4. Link MP4 trực tiếp (VD: play-fb-v2/v4/v6/v7/v8 -> fbcdn.net MP4)
+        Pattern mp4Pattern = Pattern.compile("(?i)[`\"'](https?://[^`\"'\\s<>]+\\.mp4(?:\\?[^`\"'\\s<>]*)?)[`\"']");
+        Matcher mp4m = mp4Pattern.matcher(html);
+        while (mp4m.find()) {
+            String candidate = SourceUtils.normalizeUrl(
+                    mp4m.group(1).replace("\\/", "/").replace("&amp;", "&"), streamOrigin);
+            if (!candidate.isEmpty()
+                    && !candidate.equalsIgnoreCase(streamPageUrl)
+                    && !SourceUtils.isBrokenPlaceholderUrl(candidate)
+                    && SourceUtils.isDirectPlayableStream(candidate)) {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private static String extractOrigin(String url, String fallbackOrigin) {
+        if (url != null) {
+            Matcher m = Pattern.compile("(?i)^(https?://[^/?#]+)").matcher(url.trim());
+            if (m.find()) {
+                return m.group(1);
+            }
+        }
+        return fallbackOrigin != null ? fallbackOrigin : "";
+    }
+
+    private static String extractQueryParam(String url, String key) {
+        if (url == null || key == null) return "";
+        Matcher m = Pattern.compile("(?i)[?&]" + Pattern.quote(key) + "=([^&#]+)").matcher(url);
+        return m.find() ? m.group(1).trim() : "";
     }
 
     private <T> void postSuccess(final ApiClient.ApiCallback<T> callback, final T data) {

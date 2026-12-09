@@ -1243,10 +1243,13 @@ public class MainActivity extends AppCompatActivity {
             PlaybackDataHolder.getInstance().clear();
 
             String savedUrl = SourceUtils.unwrapDirectM3u8(item.getM3u8Url());
+            String lowerSaved = savedUrl.toLowerCase(Locale.US);
             boolean needsFreshResolve = !SourceUtils.isDirectPlayableStream(savedUrl)
-                    || savedUrl.toLowerCase(Locale.US).contains("streamrpt")
-                    || savedUrl.toLowerCase(Locale.US).contains("hlsurl")
-                    || savedUrl.toLowerCase(Locale.US).contains("hlshd02");
+                    || lowerSaved.contains("streamrpt")
+                    || lowerSaved.contains("fbcdn.net")
+                    || lowerSaved.contains("tiktokcdn.com")
+                    || lowerSaved.contains("hlsurl")
+                    || lowerSaved.contains("hlshd02");
             if (needsFreshResolve) {
                 openMovieDetail(item.getSlug());
                 return;

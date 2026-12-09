@@ -37,7 +37,7 @@
             android:paddingEnd="5dp"
             android:paddingTop="2dp"
             android:paddingBottom="2dp"
-            android:text="v1.9.1"
+            android:text="v1.9.2"
             android:textColor="@color/text_white"
             android:textSize="9sp"
             android:textStyle="bold" />

@@ -16,8 +16,8 @@ android {
         applicationId "com.filmkit.android44"
         minSdk 19
         targetSdk 32
-        versionCode 29
-        versionName "1.9.1"
+        versionCode 30
+        versionName "1.9.2"
 
         multiDexEnabled true
         vectorDrawables.useSupportLibrary = true

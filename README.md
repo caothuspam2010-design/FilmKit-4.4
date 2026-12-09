@@ -1,14 +1,24 @@
-# FilmKit v1.9.1 - Ứng dụng xem phim Online cho Android 4.4 KitKat & Android TV Box
+# FilmKit v1.9.2 - Ứng dụng xem phim Online cho Android 4.4 KitKat & Android TV Box
 
 Ứng dụng xem phim trực tuyến được thiết kế và tối ưu hóa chuyên sâu dành riêng cho hệ điều hành **Android 4.4 KitKat (API level 19)** trở lên và các dòng Android TV Box thế hệ cũ, giữ lại **8 nguồn phát trực tiếp HLS ổn định đã xác thực** và tích hợp **tự động kiểm tra, tải và cài đặt bản cập nhật từ GitHub** với thư viện **Conscrypt BoringSSL (TLS 1.3 / TLS 1.2 AEAD GCM)**.
 
 ---
 
-## 📱 File APK mới nhất (v1.9.1)
+## 📱 File APK mới nhất (v1.9.2)
 * **GitHub Releases**: [https://github.com/caothuspam2010-design/FilmKit-4.4/releases/latest](https://github.com/caothuspam2010-design/FilmKit-4.4/releases/latest)
 * **Link cập nhật tự động (gắn sẵn trong app)**: `https://raw.githubusercontent.com/caothuspam2010-design/FilmKit-4.4/main/version.json`
-* **Tên file**: `FilmKit-v1.9.1-Android4.4.apk` (và bản sao `FilmKit-Android4.4.apk` tại thư mục gốc sau khi build)
-* **Phiên bản**: Version Code: `29` - Version Name: `1.9.1`
+* **Tên file**: `FilmKit-v1.9.2-Android4.4.apk` (và bản sao `FilmKit-Android4.4.apk` tại thư mục gốc sau khi build)
+* **Phiên bản**: Version Code: `30` - Version Name: `1.9.2`
+
+---
+
+## 🚀 Các nâng cấp mới trong phiên bản v1.9.2
+
+* **Sửa triệt để lỗi nguồn YanHH3D (`YanHH3D.you` & mục lưu cũ `YanHH3D.ee`) không phát được**:
+  * `SourceUtils.isDirectPlayableStream()`: Nhận diện chuẩn hai định dạng playlist `#EXTM3U` trực tiếp trên `streamrpt2.site` là `/stream/m3u8/*.m3u8` (từ luồng `1080-` `/o1/`) và `/file/.../master.m3u8` (từ luồng `1080+` `/embed/`) để chuyển thẳng vào **ExoPlayer + `PngTsDataSource`** thay vì bị nhận nhầm là trang web và đẩy sang Android 4.4 `WebView`.
+  * `HHTMClient`: Tách hàm giải mã chuẩn `extractDirectStreamFromStreamPageHtml()` (giải URL tương đối theo origin máy chủ luồng, giữ tham số `storage`, giải mã `play-fb` -> MP4 trực tiếp `fbcdn.net`), tối ưu thứ tự ưu tiên thân thiện Android 4.4 TV (`1080` → `1080-` → `1080+` → `HD 720p MP4` → `4K`), bỏ qua sớm `player.abyssplayer.com` / `abysscdn` / `dailymotion` và tăng timeout lên 10s/15s.
+  * `FallbackDns`: Bổ sung đầy đủ cụm `scontent-sin2-{2,3,4,6,7,8,9,10}-xx.streamrpt2.site` và các máy chủ phân đoạn `tiktokcdn.com` (`sf16/sf19-ads-format-sign`, `p16/p19-ad-site-sign-sg`).
+  * `MainActivity`, `MovieDetailActivity`, `PlayerActivity`: Tự làm mới link có chữ ký hết hạn (`fbcdn.net`, `tiktokcdn.com`) khi phát tiếp lịch sử, hiển thị thông báo rõ khi bộ giải mã phần cứng không hỗ trợ độ phân giải, và tự chuyển tiếp mượt các phim yêu thích/lịch sử `yanhh3d_` cũ sang `YanHH3D.you`.
 
 ---
 
@@ -167,4 +177,4 @@
 ```powershell
 powershell -ExecutionPolicy Bypass -File build_apk.ps1
 ```
-File APK đầu ra nằm tại: `app\build\outputs\apk\debug\FilmKit-v1.9.1-Android4.4.apk` và được sao chép tự động ra thư mục gốc: `FilmKit-v1.9.1-Android4.4.apk` & `FilmKit-Android4.4.apk`.
+File APK đầu ra nằm tại: `app\build\outputs\apk\debug\FilmKit-v1.9.2-Android4.4.apk` và được sao chép tự động ra thư mục gốc: `FilmKit-v1.9.2-Android4.4.apk` & `FilmKit-Android4.4.apk`.

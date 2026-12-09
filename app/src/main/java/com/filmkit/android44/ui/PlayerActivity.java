@@ -1121,6 +1121,10 @@ public class PlayerActivity extends AppCompatActivity {
         if (error.errorCode == PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED) {
             return "Luồng HTTP không được phép trên thiết bị";
         }
+        if (error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
+                || error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED) {
+            return "Thiết bị không hỗ trợ giải mã độ phân giải này";
+        }
         if (cause instanceof UnrecognizedInputFormatException
                 || error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED) {
             return "Định dạng luồng video không được hỗ trợ";
@@ -1552,7 +1556,10 @@ public class PlayerActivity extends AppCompatActivity {
             }
         };
 
-        HHTMClient targetHhtm = HHTMClient.forSlugOrUrl(HHTMClient.isManagedWatchUrl(checkUrl) ? checkUrl : slug);
+        String hhtmTarget = HHTMClient.isManagedWatchUrl(checkUrl)
+                ? checkUrl
+                : (HHTMClient.isManagedWatchUrl(episodeSlug) ? episodeSlug : slug);
+        HHTMClient targetHhtm = HHTMClient.forSlugOrUrl(hhtmTarget);
         if (HHTMClient.isManagedWatchUrl(checkUrl)) {
             targetHhtm.resolveStreamUrl(checkUrl, resolveCallback);
         } else {
@@ -1846,8 +1853,15 @@ public class PlayerActivity extends AppCompatActivity {
             return;
         }
 
-        // 2. Nguồn YanHH3D
+        // 2. Nguồn YanHH3D (hỗ trợ tập đã chuyển sang YanHH3D.you / HHTM)
         if (slug != null && slug.startsWith(YanHH3DClient.PREFIX_SLUG)) {
+            if (HHTMClient.isManagedWatchUrl(targetEpisode.getSlug())) {
+                if (pbBuffering != null)
+                    pbBuffering.setVisibility(View.VISIBLE);
+                HHTMClient.forSlugOrUrl(targetEpisode.getSlug()).resolveStreamQualities(targetEpisode.getSlug(),
+                        createPlayerQualitiesCallback(preservePosition, gen));
+                return;
+            }
             if (pbBuffering != null)
                 pbBuffering.setVisibility(View.VISIBLE);
             int postId = 0;

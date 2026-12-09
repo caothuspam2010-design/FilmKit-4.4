@@ -117,9 +117,59 @@ public class NewSourcesParserTest {
     public void hhtmClient_demotesPlayFbBelowDirectM3u8() {
         int m3u8Rank = HHTMClient.getQualityRank("1080",
                 "https://scontent-sin2-9-xx.streamrpt2.site/o2/v/t2/f2/m366/demo.m3u8");
+        int m3u8O1Rank = HHTMClient.getQualityRank("1080-",
+                "https://scontent-sin2-3-xx.streamrpt2.site/o1/v/t2/f2/m366/demo.m3u8");
+        int embed1080PlusRank = HHTMClient.getQualityRank("1080+",
+                "https://scontent-sin2-4-xx.streamrpt2.site/embed/62ba4bff-b80f-4ab1-9763-66a0bd4cd93f");
         int playFbRank = HHTMClient.getQualityRank("1080",
                 "https://scontent-sin2-10-xx.streamrpt2.site/play-fb-v8/play/1199635509690844");
-        assertTrue(m3u8Rank > playFbRank);
+        int fourKRank = HHTMClient.getQualityRank("4K",
+                "https://scontent-sin2-9-xx.streamrpt2.site/o2/v/t2/f2/m366/demo4k.m3u8");
+        int abyssPlayerRank = HHTMClient.getQualityRank("HYD",
+                "https://player.abyssplayer.com/umpbPWFw3");
+        assertTrue(m3u8Rank > m3u8O1Rank);
+        assertTrue(m3u8O1Rank > embed1080PlusRank);
+        assertTrue(embed1080PlusRank > playFbRank);
+        assertTrue(playFbRank > fourKRank);
+        assertTrue(fourKRank > abyssPlayerRank);
+    }
+
+    @Test
+    public void hhtmClient_extractsYanHh3dO1EmbedPlayFbAndRelativeDataStream() {
+        // 1. YanHH3D.you o1 -> /stream/m3u8/*.m3u8
+        String o1Html = "<script>var cccc = \"https://scontent-sin2-3-xx.streamrpt2.site/stream/m3u8/9fb0d469.m3u8\";</script>";
+        String o1Extracted = HHTMClient.extractDirectStreamFromStreamPageHtml(
+                o1Html,
+                "https://scontent-sin2-3-xx.streamrpt2.site/o1/v/t2/f2/m366/9fb0d469.m3u8",
+                "https://yanhh3d.you");
+        assertEquals("https://scontent-sin2-3-xx.streamrpt2.site/stream/m3u8/9fb0d469.m3u8", o1Extracted);
+        assertTrue(SourceUtils.isDirectPlayableStream(o1Extracted));
+
+        // 2. YanHH3D.you /embed/<uuid> -> /file/<uuid>/master.m3u8?storage=drive
+        String embedHtml = "<script>const m3u8Url = `https://scontent-sin2-4-xx.streamrpt2.site/file/f08fd1d5/master.m3u8?storage=${storage}`;</script>";
+        String embedExtracted = HHTMClient.extractDirectStreamFromStreamPageHtml(
+                embedHtml,
+                "https://scontent-sin2-4-xx.streamrpt2.site/embed/f08fd1d5",
+                "https://yanhh3d.you");
+        assertEquals("https://scontent-sin2-4-xx.streamrpt2.site/file/f08fd1d5/master.m3u8?storage=drive", embedExtracted);
+        assertTrue(SourceUtils.isDirectPlayableStream(embedExtracted));
+
+        // 3. Relative data-stream resolves against stream host origin, not yanhh3d.you
+        String relStreamHtml = "<div id=\"player\" data-stream=\"/o2/v/t2/f2/m366/demo.m3u8/stream\"></div>";
+        String relExtracted = HHTMClient.extractDirectStreamFromStreamPageHtml(
+                relStreamHtml,
+                "https://scontent-sin2-9-xx.streamrpt2.site/o2/v/t2/f2/m366/demo.m3u8",
+                "https://yanhh3d.you");
+        assertEquals("https://scontent-sin2-9-xx.streamrpt2.site/o2/v/t2/f2/m366/demo.m3u8/stream", relExtracted);
+
+        // 4. play-fb-v8 -> direct fbcdn.net MP4
+        String playFbHtml = "<script>var cccc = \"https://scontent-sin6-3.xx.fbcdn.net/o1/v/t2/f2/m412/demo.mp4?oh=abc&amp;oe=123\";</script>";
+        String mp4Extracted = HHTMClient.extractDirectStreamFromStreamPageHtml(
+                playFbHtml,
+                "https://scontent-sin2-10-xx.streamrpt2.site/play-fb-v8/play/12345",
+                "https://yanhh3d.you");
+        assertEquals("https://scontent-sin6-3.xx.fbcdn.net/o1/v/t2/f2/m412/demo.mp4?oh=abc&oe=123", mp4Extracted);
+        assertTrue(SourceUtils.isDirectPlayableStream(mp4Extracted));
     }
 
     @Test

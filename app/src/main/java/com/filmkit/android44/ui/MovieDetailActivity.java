@@ -326,7 +326,31 @@ public class MovieDetailActivity extends AppCompatActivity {
                     : (slug.startsWith(HHTMClient.PREFIX_YANHH3D_YOU) ? "YanHH3D.you" : "HHTM");
             HHTMClient.forSlugOrUrl(slug).getMovieDetail(slug, createDetailCallback(name));
         } else if (slug != null && slug.startsWith(YanHH3DClient.PREFIX_SLUG)) {
-            YanHH3DClient.getInstance().getMovieDetail(slug, createDetailCallback("YanHH3D"));
+            // Chuyển tiếp mượt các mục yêu thích/lịch sử cũ từ YanHH3D.ee sang YanHH3D.you (HLS trực tiếp)
+            String rawYanSlug = slug.substring(YanHH3DClient.PREFIX_SLUG.length());
+            String extractedSlug = YanHH3DClient.extractSlugFromUrl(rawYanSlug);
+            if (!extractedSlug.isEmpty()) {
+                final ApiClient.ApiCallback<MovieDetailResponse> primaryCb = createDetailCallback("YanHH3D.you");
+                HHTMClient.getYanHh3dYouInstance().getMovieDetail(
+                        HHTMClient.PREFIX_YANHH3D_YOU + extractedSlug,
+                        new ApiClient.ApiCallback<MovieDetailResponse>() {
+                            @Override
+                            public void onSuccess(MovieDetailResponse result) {
+                                if (result != null && result.getMovie() != null) {
+                                    result.getMovie().setSlug(slug);
+                                }
+                                primaryCb.onSuccess(result);
+                            }
+
+                            @Override
+                            public void onError(String errorMessage) {
+                                if (!isActivitySafe()) return;
+                                YanHH3DClient.getInstance().getMovieDetail(slug, createDetailCallback("YanHH3D"));
+                            }
+                        });
+            } else {
+                YanHH3DClient.getInstance().getMovieDetail(slug, createDetailCallback("YanHH3D"));
+            }
         } else if (slug != null && slug.startsWith(NguonCClient.PREFIX_SLUG)) {
             NguonCClient.getInstance().getMovieDetail(slug, createDetailCallback("Nguồn C"));
         } else if (slug != null && slug.startsWith(PhimMoiClient.PREFIX_SLUG)) {

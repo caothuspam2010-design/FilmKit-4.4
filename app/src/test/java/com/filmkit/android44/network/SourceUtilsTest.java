@@ -147,10 +147,22 @@ public class SourceUtilsTest {
         assertFalse(SourceUtils.isDirectPlayableStream(
                 "https://scontent-sin2-7-xx.streamrpt2.site/o2/v/t2/f2/m366/b1eaa588.m3u8"));
         assertFalse(SourceUtils.isDirectPlayableStream(
+                "https://scontent-sin2-3-xx.streamrpt2.site/o1/v/t2/f2/m366/24ebf22a-57e2-41d3-a780-2b42c1df2a6c.m3u8"));
+        assertFalse(SourceUtils.isDirectPlayableStream(
+                "https://scontent-sin2-4-xx.streamrpt2.site/embed/62ba4bff-b80f-4ab1-9763-66a0bd4cd93f"));
+        assertFalse(SourceUtils.isDirectPlayableStream(
                 "https://streamrpt2.site/stream/play/abcdef"));
-        // Đường dẫn data-stream (...m3u8/stream) trả về playlist #EXTM3U trực tiếp
+        // Đường dẫn playlist #EXTM3U trực tiếp trên streamrpt2 (/m3u8/stream, /stream/m3u8/*.m3u8, /file/.../master.m3u8)
         assertTrue(SourceUtils.isDirectPlayableStream(
                 "https://scontent-sin2-7-xx.streamrpt2.site/o2/v/t2/f2/m366/b1eaa588.m3u8/stream"));
+        assertTrue(SourceUtils.isDirectPlayableStream(
+                "https://scontent-sin2-3-xx.streamrpt2.site/stream/m3u8/24ebf22a-57e2-41d3-a780-2b42c1df2a6c.m3u8"));
+        assertTrue(SourceUtils.isDirectPlayableStream(
+                "https://scontent-sin2-4-xx.streamrpt2.site/file/62ba4bff-b80f-4ab1-9763-66a0bd4cd93f/master.m3u8?storage=drive"));
+        assertTrue(SourceUtils.isHlsStreamUrl(
+                "https://scontent-sin2-3-xx.streamrpt2.site/stream/m3u8/24ebf22a-57e2-41d3-a780-2b42c1df2a6c.m3u8"));
+        assertTrue(SourceUtils.isHlsStreamUrl(
+                "https://scontent-sin2-4-xx.streamrpt2.site/file/62ba4bff-b80f-4ab1-9763-66a0bd4cd93f/master.m3u8?storage=drive"));
         assertEquals(111, SourceUtils.extractEpisodeNumber("",
                 "https://yanhh3d.ee/tu-tien/muc-than-ky/tap-111.html#tm"));
     }
