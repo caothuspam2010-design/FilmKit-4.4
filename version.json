@@ -1,6 +1,7 @@
 {
-  "versionCode": 32,
-  "versionName": "2.1.0",
-  "apkUrl": "https://github.com/caothuspam2010-design/FilmKit-4.4/releases/download/v2.1.0/FilmKit-v2.1.0-Android4.4.apk",
-  "changelog": "- Nâng cấp đăng nhập siêu đơn giản: Chỉ cần gõ trực tiếp Tên tài khoản (hoặc Email) + Mật khẩu ngay trong app (hỗ trợ cả Đăng nhập & Đăng ký tài khoản mới), bỏ hoàn toàn bước tạo Token GitHub\n- Sao lưu & đồng bộ tự động lịch sử phim đang xem, tiến độ tập và phim yêu thích qua Firebase Auth + Cloud Firestore REST (chạy thuần HTTPS Conscrypt TLS 1.3/1.2, không cần Google Play Services, tương thích 100% Android 4.4 KitKat TV Box)\n- Giữ tính năng hỗ trợ gõ trên điện thoại qua Wi-Fi (mã PIN 6 số) khi dùng trên TV remote, tự làm mới phiên đăng nhập ngầm, hỗ trợ nhiều hồ sơ xem và giữ nguyên dữ liệu cục bộ khi đăng xuất"
+  "versionCode": 33,
+  "versionName": "2.2.0",
+  "apkUrl": "https://github.com/caothuspam2010-design/FilmKit-4.4/releases/download/v2.2.0/FilmKit-v2.2.0-Android4.4.apk",
+  "sha256": "c73e6dd81016e99fe80b849a09277c63d1e966169153c6fd2751c09bf9b58a92",
+  "changelog": "- Tìm kiếm gộp song song cả 8 nguồn phim + lưu lịch sử tìm kiếm gần đây + phân trang Tải thêm + lưới tự co giãn theo TV/điện thoại\n- Nâng cấp Trình phát: Tốc độ phát (0.75x–2.0x), Bỏ qua Intro (+85s), chọn kênh Âm thanh/Phụ đề HLS, Khóa cảm ứng, Đếm ngược 5 giây chuyển tập (hỗ trợ D-Pad), tối ưu bộ nhớ RAM cho Android 4.4 KitKat, và phím remote TV (0-9 nhảy nhanh tập, CH+/CH-, MENU)\n- Bảo mật chuẩn Strict TLS (tích hợp 36 Root CA chuẩn trong trusted_roots.pem) cho Firebase Auth, Firestore và GitHub Auto-Updater + kiểm tra chữ ký SHA-256 trước khi cài APK + tắt allowBackup chống lộ token\n- Quản lý tài khoản Firebase đầy đủ: Liệt kê/chuyển/xóa hồ sơ đám mây, Đổi mật khẩu, Quên mật khẩu qua Email, Xóa tài khoản + đánh dấu tập đã xem (✓) đồng bộ đa thiết bị & nút Nhảy nhanh tập phim\n- Giao diện TV Box thanh điều hướng bên trái (TV Rail) khi xoay ngang/màn hình lớn, hiệu ứng phóng to card khi focus D-Pad, nút 🩺 Kiểm tra 8 nguồn trực tiếp trong app và GitHub Actions CI"
 }

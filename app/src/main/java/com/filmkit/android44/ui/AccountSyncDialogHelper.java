@@ -25,9 +25,13 @@ import com.filmkit.android44.sync.SyncPrefs;
 import com.filmkit.android44.sync.SyncSnapshot;
 import com.filmkit.android44.sync.TvLoginPairingServer;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * Simple TV-remote & mobile friendly dialogs for Username + Password Cloud Login/Registration,
- * optional TV Wi-Fi 6-digit PIN Pairing (type from phone), Profile Switching, and Cloud Sync.
+ * TV-remote & mobile friendly dialogs for Username + Password Cloud Login/Registration,
+ * Password Reset / Change Password, Cloud Profile Listing & Deletion, Account Deletion,
+ * optional TV Wi-Fi 6-digit PIN Pairing, and Manual/Auto Cloud Sync.
  */
 public final class AccountSyncDialogHelper {
     private final Activity activity;
@@ -158,6 +162,24 @@ public final class AccountSyncDialogHelper {
         });
         container.addView(btnWifiHelper);
 
+        Button btnForgotPwd = new Button(activity);
+        btnForgotPwd.setText("🔑 Quên mật khẩu? (Gửi link về Email)");
+        btnForgotPwd.setAllCaps(false);
+        btnForgotPwd.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        btnForgotPwd.setTextColor(ContextCompat.getColor(activity, R.color.text_light_gray));
+        btnForgotPwd.setBackgroundResource(R.drawable.bg_nav_focus);
+        LinearLayout.LayoutParams forgotParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(34));
+        forgotParams.topMargin = dp(6);
+        btnForgotPwd.setLayoutParams(forgotParams);
+        btnForgotPwd.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showForgotPasswordDialog(etAccount.getText().toString().trim());
+            }
+        });
+        container.addView(btnForgotPwd);
+
         final AlertDialog dialog = new AlertDialog.Builder(activity)
                 .setTitle("👤 Đăng nhập / Đăng ký Sao lưu")
                 .setView(scroll)
@@ -196,6 +218,62 @@ public final class AccountSyncDialogHelper {
         });
         activeDialog = dialog;
         dialog.show();
+    }
+
+    private void showForgotPasswordDialog(final String prefillEmail) {
+        if (!isActivitySafe()) return;
+        dismissActiveDialog();
+
+        int pad = dp(16);
+        LinearLayout container = new LinearLayout(activity);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(pad, pad / 2, pad, pad / 2);
+
+        TextView tvHint = new TextView(activity);
+        tvHint.setText("Nhập địa chỉ Email đã đăng ký để nhận liên kết đặt lại mật khẩu:");
+        tvHint.setTextColor(ContextCompat.getColor(activity, R.color.text_light_gray));
+        tvHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        container.addView(tvHint);
+
+        final EditText etEmail = new EditText(activity);
+        etEmail.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        etEmail.setSingleLine(true);
+        etEmail.setHint("VD: tenban@gmail.com");
+        if (prefillEmail != null && prefillEmail.contains("@")) {
+            etEmail.setText(prefillEmail);
+        }
+        container.addView(etEmail);
+
+        activeDialog = new AlertDialog.Builder(activity)
+                .setTitle("🔑 Đặt lại mật khẩu")
+                .setView(container)
+                .setPositiveButton("Gửi Email", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String email = etEmail.getText().toString().trim();
+                        Toast.makeText(activity, "Đang gửi yêu cầu đặt lại mật khẩu...", Toast.LENGTH_SHORT).show();
+                        syncManager.sendPasswordReset(email, new CloudSyncManager.SimpleCallback() {
+                            @Override
+                            public void onSuccess(String message) {
+                                if (!isActivitySafe()) return;
+                                Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+                            }
+
+                            @Override
+                            public void onError(String message) {
+                                if (!isActivitySafe()) return;
+                                Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    }
+                })
+                .setNegativeButton("Quay lại", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        showPasswordLoginDialog(prefillEmail, "");
+                    }
+                })
+                .show();
     }
 
     private void submitAuthForm(AlertDialog dialog, EditText etAccount, EditText etPassword,
@@ -338,10 +416,12 @@ public final class AccountSyncDialogHelper {
                 + "\nTự động sao lưu khi xem phim: " + (prefs.isAutoSyncEnabled() ? "ĐANG BẬT" : "ĐANG TẮT");
 
         final String[] actions = {
-                "🔄 Đồng bộ ngay (Gộp lịch sử & yêu thích)",
-                "👥 Đổi hồ sơ xem (Hiện tại: " + prefs.getProfileName() + ")",
+                "🔄 Đồng bộ ngay (Gộp lịch sử, tập đã xem & yêu thích)",
+                "👥 Chọn / Quản lý hồ sơ đám mây (" + prefs.getProfileName() + ")",
                 prefs.isAutoSyncEnabled() ? "⏸️ Tắt tự động đồng bộ" : "▶️ Bật tự động đồng bộ",
-                "🚪 Đăng xuất tài khoản"
+                "🔐 Đổi mật khẩu tài khoản",
+                "🚪 Đăng xuất tài khoản",
+                "🗑️ Xóa vĩnh viễn tài khoản đám mây"
         };
 
         int pad = dp(16);
@@ -370,7 +450,7 @@ public final class AccountSyncDialogHelper {
                         if (which == 0) {
                             triggerManualSync();
                         } else if (which == 1) {
-                            showChangeProfileDialog();
+                            showCloudProfilesDialog();
                         } else if (which == 2) {
                             boolean next = !prefs.isAutoSyncEnabled();
                             prefs.setAutoSyncEnabled(next);
@@ -379,7 +459,11 @@ public final class AccountSyncDialogHelper {
                                     Toast.LENGTH_SHORT).show();
                             showSignedInAccountDialog();
                         } else if (which == 3) {
+                            showChangePasswordDialog();
+                        } else if (which == 4) {
                             confirmLogout();
+                        } else if (which == 5) {
+                            confirmDeleteCloudAccount();
                         }
                     }
                 })
@@ -387,7 +471,97 @@ public final class AccountSyncDialogHelper {
                 .show();
     }
 
-    private void showChangeProfileDialog() {
+    private void showCloudProfilesDialog() {
+        if (!isActivitySafe()) return;
+        Toast.makeText(activity, "Đang tải danh sách hồ sơ từ đám mây...", Toast.LENGTH_SHORT).show();
+        syncManager.listCloudProfiles(new CloudSyncManager.ProfilesCallback() {
+            @Override
+            public void onSuccess(final List<FirebaseSyncClient.ProfileSummary> profiles) {
+                if (!isActivitySafe()) return;
+                dismissActiveDialog();
+
+                final String activeProfile = syncManager.getPrefs().getProfileName();
+                final List<String> labels = new ArrayList<>();
+                final List<String> profileNames = new ArrayList<>();
+                for (FirebaseSyncClient.ProfileSummary p : profiles) {
+                    String mark = p.profileName.equals(activeProfile) ? " ✓ (Đang dùng)" : "";
+                    labels.add("👤 " + p.profileName + mark + "  [" + p.historyCount + " phim, " + p.favoriteCount + " thích]");
+                    profileNames.add(p.profileName);
+                }
+                labels.add("➕ Tạo / Nhập tên hồ sơ mới...");
+                if (profiles.size() > 1) {
+                    labels.add("🗑️ Xóa một hồ sơ trên đám mây...");
+                }
+
+                activeDialog = new AlertDialog.Builder(activity)
+                        .setTitle("👥 Hồ sơ Đồng bộ Đám mây")
+                        .setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                if (which < profileNames.size()) {
+                                    switchToProfile(profileNames.get(which));
+                                } else if (which == profileNames.size()) {
+                                    showCreateProfileInputDialog();
+                                } else {
+                                    showDeleteProfilePickerDialog(profileNames);
+                                }
+                            }
+                        })
+                        .setNegativeButton("Đóng", null)
+                        .show();
+            }
+
+            @Override
+            public void onError(String message) {
+                if (!isActivitySafe()) return;
+                Toast.makeText(activity, message, Toast.LENGTH_SHORT).show();
+                showCreateProfileInputDialog();
+            }
+        });
+    }
+
+    private void showDeleteProfilePickerDialog(final List<String> profileNames) {
+        if (!isActivitySafe() || profileNames.isEmpty()) return;
+        dismissActiveDialog();
+        final String[] arr = profileNames.toArray(new String[0]);
+        activeDialog = new AlertDialog.Builder(activity)
+                .setTitle("🗑️ Chọn hồ sơ muốn xóa khỏi đám mây")
+                .setItems(arr, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        final String target = arr[which];
+                        new AlertDialog.Builder(activity)
+                                .setTitle("Xác nhận xóa hồ sơ '" + target + "'?")
+                                .setMessage("Bản sao lưu đám mây của hồ sơ này sẽ bị xóa. Dữ liệu đang có trên máy không bị xóa.")
+                                .setPositiveButton("Xóa", new DialogInterface.OnClickListener() {
+                                    @Override
+                                    public void onClick(DialogInterface d, int w) {
+                                        syncManager.deleteCloudProfile(target, new CloudSyncManager.SimpleCallback() {
+                                            @Override
+                                            public void onSuccess(String msg) {
+                                                if (isActivitySafe()) {
+                                                    Toast.makeText(activity, msg, Toast.LENGTH_LONG).show();
+                                                }
+                                            }
+
+                                            @Override
+                                            public void onError(String msg) {
+                                                if (isActivitySafe()) {
+                                                    Toast.makeText(activity, msg, Toast.LENGTH_LONG).show();
+                                                }
+                                            }
+                                        });
+                                    }
+                                })
+                                .setNegativeButton("Hủy", null)
+                                .show();
+                    }
+                })
+                .setNegativeButton("Hủy", null)
+                .show();
+    }
+
+    private void showCreateProfileInputDialog() {
         if (!isActivitySafe()) return;
         dismissActiveDialog();
 
@@ -408,30 +582,107 @@ public final class AccountSyncDialogHelper {
         container.addView(etProfile);
 
         activeDialog = new AlertDialog.Builder(activity)
-                .setTitle("👥 Đổi hồ sơ đồng bộ")
+                .setTitle("👥 Đổi / Tạo hồ sơ đồng bộ")
                 .setView(container)
                 .setPositiveButton("Lưu & Đồng bộ", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
-                        final String nextProfile = SyncSnapshot.normalizeProfileName(etProfile.getText().toString());
-                        Toast.makeText(activity, "Đang đồng bộ hồ sơ '" + nextProfile + "'...", Toast.LENGTH_SHORT).show();
-                        syncManager.switchProfileAndSync(nextProfile, new CloudSyncManager.SyncCallback() {
-                            @Override
-                            public void onSuccess(CloudSyncManager.SyncResult result) {
-                                if (!isActivitySafe()) return;
-                                Toast.makeText(activity, "Hồ sơ " + nextProfile + ": " + result.summary, Toast.LENGTH_LONG).show();
-                            }
-
-                            @Override
-                            public void onError(String message) {
-                                if (!isActivitySafe()) return;
-                                Toast.makeText(activity, "Lỗi đồng bộ hồ sơ: " + message, Toast.LENGTH_LONG).show();
-                            }
-                        });
+                        switchToProfile(SyncSnapshot.normalizeProfileName(etProfile.getText().toString()));
                     }
                 })
                 .setNegativeButton("Hủy", null)
                 .show();
+    }
+
+    private void switchToProfile(final String nextProfile) {
+        Toast.makeText(activity, "Đang đồng bộ hồ sơ '" + nextProfile + "'...", Toast.LENGTH_SHORT).show();
+        syncManager.switchProfileAndSync(nextProfile, new CloudSyncManager.SyncCallback() {
+            @Override
+            public void onSuccess(CloudSyncManager.SyncResult result) {
+                if (!isActivitySafe()) return;
+                Toast.makeText(activity, "Hồ sơ " + nextProfile + ": " + result.summary, Toast.LENGTH_LONG).show();
+            }
+
+            @Override
+            public void onError(String message) {
+                if (!isActivitySafe()) return;
+                Toast.makeText(activity, "Lỗi đồng bộ hồ sơ: " + message, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void showChangePasswordDialog() {
+        if (!isActivitySafe()) return;
+        dismissActiveDialog();
+
+        int pad = dp(16);
+        LinearLayout container = new LinearLayout(activity);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(pad, pad / 2, pad, pad / 2);
+
+        final EditText etNewPwd = new EditText(activity);
+        etNewPwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        etNewPwd.setSingleLine(true);
+        etNewPwd.setHint("Mật khẩu mới (tối thiểu 6 ký tự)");
+        container.addView(etNewPwd);
+
+        final EditText etConfirmPwd = new EditText(activity);
+        etConfirmPwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        etConfirmPwd.setSingleLine(true);
+        etConfirmPwd.setHint("Nhập lại mật khẩu mới");
+        container.addView(etConfirmPwd);
+
+        final AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setTitle("🔐 Đổi mật khẩu")
+                .setView(container)
+                .setPositiveButton("Lưu mật khẩu mới", null)
+                .setNegativeButton("Hủy", null)
+                .create();
+
+        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override
+            public void onShow(DialogInterface d) {
+                Button btnSave = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+                if (btnSave != null) {
+                    btnSave.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            String p1 = etNewPwd.getText().toString();
+                            String p2 = etConfirmPwd.getText().toString();
+                            if (p1.length() < 6) {
+                                etNewPwd.setError("Mật khẩu cần tối thiểu 6 ký tự");
+                                etNewPwd.requestFocus();
+                                return;
+                            }
+                            if (!p1.equals(p2)) {
+                                etConfirmPwd.setError("Mật khẩu nhập lại không khớp");
+                                etConfirmPwd.requestFocus();
+                                return;
+                            }
+                            dialog.dismiss();
+                            Toast.makeText(activity, "Đang cập nhật mật khẩu...", Toast.LENGTH_SHORT).show();
+                            syncManager.changePassword(p1, new CloudSyncManager.SimpleCallback() {
+                                @Override
+                                public void onSuccess(String msg) {
+                                    if (isActivitySafe()) {
+                                        Toast.makeText(activity, msg, Toast.LENGTH_LONG).show();
+                                    }
+                                }
+
+                                @Override
+                                public void onError(String msg) {
+                                    if (isActivitySafe()) {
+                                        Toast.makeText(activity, msg, Toast.LENGTH_LONG).show();
+                                    }
+                                }
+                            });
+                        }
+                    });
+                }
+            }
+        });
+        activeDialog = dialog;
+        dialog.show();
     }
 
     private void confirmLogout() {
@@ -445,6 +696,38 @@ public final class AccountSyncDialogHelper {
                     public void onClick(DialogInterface dialog, int which) {
                         syncManager.logout();
                         Toast.makeText(activity, "Đã đăng xuất tài khoản đám mây", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Hủy", null)
+                .show();
+    }
+
+    private void confirmDeleteCloudAccount() {
+        if (!isActivitySafe()) return;
+        dismissActiveDialog();
+        activeDialog = new AlertDialog.Builder(activity)
+                .setTitle("🗑️ Xóa vĩnh viễn tài khoản đám mây?")
+                .setMessage("Toàn bộ dữ liệu sao lưu trên đám mây của @" + syncManager.getPrefs().getUsername()
+                        + " sẽ bị xóa vĩnh viễn và không thể khôi phục.\n\nLịch sử xem đang lưu trên máy này vẫn được giữ nguyên.")
+                .setPositiveButton("Xóa vĩnh viễn", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        Toast.makeText(activity, "Đang xóa tài khoản đám mây...", Toast.LENGTH_SHORT).show();
+                        syncManager.deleteCloudAccount(new CloudSyncManager.SimpleCallback() {
+                            @Override
+                            public void onSuccess(String msg) {
+                                if (isActivitySafe()) {
+                                    Toast.makeText(activity, msg, Toast.LENGTH_LONG).show();
+                                }
+                            }
+
+                            @Override
+                            public void onError(String msg) {
+                                if (isActivitySafe()) {
+                                    Toast.makeText(activity, msg, Toast.LENGTH_LONG).show();
+                                }
+                            }
+                        });
                     }
                 })
                 .setNegativeButton("Hủy", null)

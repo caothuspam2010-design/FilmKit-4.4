@@ -9,6 +9,7 @@ import androidx.multidex.MultiDex;
 import androidx.multidex.MultiDexApplication;
 
 import com.filmkit.android44.network.ApiClient;
+import com.filmkit.android44.network.StrictTrustManager;
 import com.filmkit.android44.network.TLSSocketFactory;
 import com.filmkit.android44.network.TrustAllManager;
 import com.filmkit.android44.util.AppErrorLogger;
@@ -65,7 +66,11 @@ public class FilmApplication extends MultiDexApplication {
                     "TLS Init", "Lỗi cấu hình TLS 1.2/1.3 mặc định", e.toString());
         }
 
-        // Pre-initialize ApiClient AFTER Conscrypt is registered
+        // Initialize bundled modern Root CAs (GTS, DigiCert, Sectigo, ISRG, GlobalSign) BEFORE ApiClient
+        // so Firebase Auth, Firestore, and GitHub Auto-Updater enforce strict TLS verification on Android 4.4
+        StrictTrustManager.init(this);
+
+        // Pre-initialize ApiClient AFTER Conscrypt & StrictTrustManager are registered
         ApiClient.getInstance();
 
         final Thread.UncaughtExceptionHandler defaultHandler = Thread.getDefaultUncaughtExceptionHandler();

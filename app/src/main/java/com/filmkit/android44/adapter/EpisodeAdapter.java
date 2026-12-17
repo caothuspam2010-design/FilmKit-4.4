@@ -7,13 +7,17 @@ import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.filmkit.android44.R;
 import com.filmkit.android44.model.EpisodeItem;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.EpisodeViewHolder> {
 
@@ -23,6 +27,7 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.EpisodeV
 
     private final Context context;
     private final List<EpisodeItem> episodes;
+    private final Set<String> watchedSlugs = new HashSet<>();
     private final OnEpisodeClickListener listener;
     private int selectedPosition = 0;
 
@@ -38,6 +43,18 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.EpisodeV
             episodes.addAll(newEpisodes);
         }
         selectedPosition = 0;
+        notifyDataSetChanged();
+    }
+
+    public void setWatchedEpisodeSlugs(Set<String> slugs) {
+        watchedSlugs.clear();
+        if (slugs != null) {
+            for (String s : slugs) {
+                if (s != null && !s.trim().isEmpty()) {
+                    watchedSlugs.add(s.trim().toLowerCase(Locale.US));
+                }
+            }
+        }
         notifyDataSetChanged();
     }
 
@@ -84,8 +101,20 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.EpisodeV
     @Override
     public void onBindViewHolder(@NonNull final EpisodeViewHolder holder, final int position) {
         final EpisodeItem item = episodes.get(position);
-        holder.tvEpisodeName.setText(item.getName());
-        holder.tvEpisodeName.setSelected(position == selectedPosition);
+        String epSlug = item.getSlug() != null ? item.getSlug().trim().toLowerCase(Locale.US) : "";
+        boolean watched = !epSlug.isEmpty() && watchedSlugs.contains(epSlug);
+        boolean selected = (position == selectedPosition);
+
+        String displayName = item.getName() != null ? item.getName() : ("Tập " + (position + 1));
+        holder.tvEpisodeName.setText(watched ? ("✓ " + displayName) : displayName);
+        holder.tvEpisodeName.setSelected(selected);
+        if (selected) {
+            holder.tvEpisodeName.setTextColor(ContextCompat.getColor(context, R.color.text_white));
+        } else if (watched) {
+            holder.tvEpisodeName.setTextColor(ContextCompat.getColor(context, R.color.badge_episode));
+        } else {
+            holder.tvEpisodeName.setTextColor(ContextCompat.getColor(context, R.color.text_light_gray));
+        }
 
         holder.itemView.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -109,10 +138,10 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.EpisodeV
         return episodes.size();
     }
 
-    public static class EpisodeViewHolder extends RecyclerView.ViewHolder {
+    static class EpisodeViewHolder extends RecyclerView.ViewHolder {
         TextView tvEpisodeName;
 
-        public EpisodeViewHolder(@NonNull View itemView) {
+        EpisodeViewHolder(@NonNull View itemView) {
             super(itemView);
             tvEpisodeName = itemView.findViewById(R.id.tvEpisodeName);
         }

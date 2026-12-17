@@ -122,5 +122,29 @@ public class FirebaseSyncClientTest {
                 .contains("Sai tên tài khoản hoặc mật khẩu"));
         assertTrue(FirebaseSyncClient.mapFirebaseErrorMessage("WEAK_PASSWORD : Password should be at least 6 characters", "fallback")
                 .contains("ít nhất 6 ký tự"));
+        assertTrue(FirebaseSyncClient.mapFirebaseErrorMessage("CREDENTIAL_TOO_OLD_LOGIN_AGAIN", "fallback")
+                .contains("đăng xuất và đăng nhập lại"));
+    }
+
+    @Test
+    public void parseProfileListResponse_extractsAndSortsCloudProfiles() {
+        String listJson = "{\"documents\":["
+                + "{\"name\":\"projects/filmkit-sync/databases/(default)/documents/users/u1/profiles/phong-khach\","
+                + "\"fields\":{\"profileName\":{\"stringValue\":\"phong-khach\"},\"updatedAt\":{\"integerValue\":\"1700000500000\"},"
+                + "\"payloadJson\":{\"stringValue\":\"{\\\"history\\\":[{\\\"slug\\\":\\\"m1\\\"}],\\\"favorites\\\":[]}\"}}},"
+                + "{\"name\":\"projects/filmkit-sync/databases/(default)/documents/users/u1/profiles/default\","
+                + "\"fields\":{\"profileName\":{\"stringValue\":\"default\"},\"updatedAt\":{\"integerValue\":\"1700000100000\"},"
+                + "\"payloadJson\":{\"stringValue\":\"{\\\"history\\\":[],\\\"favorites\\\":[{\\\"slug\\\":\\\"f1\\\"},{\\\"slug\\\":\\\"f2\\\"}]}\"}}}"
+                + "]}";
+        java.util.List<FirebaseSyncClient.ProfileSummary> list = FirebaseSyncClient.parseProfileListResponse(listJson);
+        assertEquals(2, list.size());
+        // default profile is always sorted first
+        assertEquals("default", list.get(0).profileName);
+        assertEquals(0, list.get(0).historyCount);
+        assertEquals(2, list.get(0).favoriteCount);
+        assertEquals("phong-khach", list.get(1).profileName);
+        assertEquals(1, list.get(1).historyCount);
+        assertTrue(FirebaseSyncClient.isVirtualUsernameEmail("nam123@filmkit.app"));
+        assertFalse(FirebaseSyncClient.isVirtualUsernameEmail("nam123@gmail.com"));
     }
 }

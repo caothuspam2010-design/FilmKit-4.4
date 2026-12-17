@@ -110,6 +110,7 @@ public final class SyncMergeEngine {
         merged.favorites = finalFavorites;
         merged.deletedHistory = mergedDeletedHistory;
         merged.deletedFavorites = mergedDeletedFavorites;
+        merged.watchedEpisodes = mergeWatchedEpisodes(safeLocal.watchedEpisodes, safeRemote.watchedEpisodes);
         return merged;
     }
 
@@ -145,7 +146,8 @@ public final class SyncMergeEngine {
         }
 
         if (!sameMap(a.deletedHistory, b.deletedHistory)) return true;
-        return !sameMap(a.deletedFavorites, b.deletedFavorites);
+        if (!sameMap(a.deletedFavorites, b.deletedFavorites)) return true;
+        return !sameWatchedMap(a.watchedEpisodes, b.watchedEpisodes);
     }
 
     private static void ingestHistory(Map<String, WatchHistoryItem> target, List<WatchHistoryItem> items) {
@@ -221,6 +223,55 @@ public final class SyncMergeEngine {
             if (other == null || !other.equals(entry.getValue())) {
                 return false;
             }
+        }
+        return true;
+    }
+
+    private static Map<String, List<String>> mergeWatchedEpisodes(
+            Map<String, List<String>> mapA, Map<String, List<String>> mapB) {
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        ingestWatchedEpisodes(out, mapA);
+        ingestWatchedEpisodes(out, mapB);
+        for (List<String> list : out.values()) {
+            Collections.sort(list);
+        }
+        return out;
+    }
+
+    private static void ingestWatchedEpisodes(Map<String, List<String>> out, Map<String, List<String>> src) {
+        if (src == null) return;
+        for (Map.Entry<String, List<String>> entry : src.entrySet()) {
+            String movieSlug = safeStr(entry.getKey());
+            List<String> eps = entry.getValue();
+            if (movieSlug.isEmpty() || eps == null || eps.isEmpty()) continue;
+            List<String> target = out.get(movieSlug);
+            if (target == null) {
+                target = new ArrayList<>();
+                out.put(movieSlug, target);
+            }
+            for (String ep : eps) {
+                String cleanEp = safeStr(ep);
+                if (!cleanEp.isEmpty() && !target.contains(cleanEp) && target.size() < 500) {
+                    target.add(cleanEp);
+                }
+            }
+        }
+    }
+
+    private static boolean sameWatchedMap(Map<String, List<String>> a, Map<String, List<String>> b) {
+        Map<String, List<String>> sa = a != null ? a : Collections.<String, List<String>>emptyMap();
+        Map<String, List<String>> sb = b != null ? b : Collections.<String, List<String>>emptyMap();
+        if (sa.size() != sb.size()) return false;
+        for (Map.Entry<String, List<String>> entry : sa.entrySet()) {
+            List<String> listA = entry.getValue();
+            List<String> listB = sb.get(entry.getKey());
+            if (listA == null && listB == null) continue;
+            if (listA == null || listB == null || listA.size() != listB.size()) return false;
+            List<String> sortedA = new ArrayList<>(listA);
+            List<String> sortedB = new ArrayList<>(listB);
+            Collections.sort(sortedA);
+            Collections.sort(sortedB);
+            if (!sortedA.equals(sortedB)) return false;
         }
         return true;
     }

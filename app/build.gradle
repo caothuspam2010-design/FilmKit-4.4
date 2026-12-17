@@ -16,8 +16,8 @@ android {
         applicationId "com.filmkit.android44"
         minSdk 19
         targetSdk 32
-        versionCode 32
-        versionName "2.1.0"
+        versionCode 33
+        versionName "2.2.0"
 
         multiDexEnabled true
         vectorDrawables.useSupportLibrary = true
@@ -25,7 +25,8 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
         debug {

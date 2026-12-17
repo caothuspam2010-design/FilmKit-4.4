@@ -2,6 +2,7 @@ package com.filmkit.android44.ui;
 
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputType;
@@ -44,10 +45,12 @@ import com.filmkit.android44.network.HHKungFuClient;
 import com.filmkit.android44.network.NguonCClient;
 import com.filmkit.android44.network.PhimChillClient;
 import com.filmkit.android44.network.PhimMoiClient;
+import com.filmkit.android44.network.SourceHealthChecker;
 import com.filmkit.android44.network.SourceUtils;
 import com.filmkit.android44.network.TVHayClient;
 import com.filmkit.android44.network.TramHH3DClient;
 import com.filmkit.android44.network.TuTienClient;
+import com.filmkit.android44.network.UnifiedSearchCoordinator;
 import com.filmkit.android44.network.YanHH3DClient;
 import com.filmkit.android44.sync.CloudSyncManager;
 import com.filmkit.android44.sync.SyncPrefs;
@@ -108,8 +111,17 @@ public class MainActivity extends AppCompatActivity {
     private Button btnSyncNow;
     private Button btnAccountAction;
     private Button btnCheckUpdate;
+    private Button btnCheckSources;
     private Button btnViewErrorLogs;
     private TextView tvAppInfoVersion;
+
+    // Responsive TV Left Navigation Rail
+    private View tvNavRail;
+    private View bottomNavBar;
+    private LinearLayout railHome, railSearch, railLibrary, railAccount;
+    private ImageView ivRailHome, ivRailSearch, ivRailLibrary, ivRailAccount;
+    private TextView tvRailHome, tvRailSearch, tvRailLibrary;
+    private Button btnRailHealth;
 
     // Continue Watching Section
     private View layoutSectionContinue;
@@ -147,11 +159,22 @@ public class MainActivity extends AppCompatActivity {
     // Search Tab
     private EditText etSearch;
     private ImageView btnClearSearch;
+    private Button btnSearchScope;
+    private View layoutSearchHistory;
+    private RecyclerView rvSearchHistory;
+    private Button btnClearSearchHistory;
+    private CategoryChipAdapter searchHistoryAdapter;
     private RecyclerView rvCategoryChips;
     private CategoryChipAdapter categoryChipAdapter;
     private TextView tvSearchStatus;
     private RecyclerView rvSearchResults;
+    private Button btnLoadMoreSearch;
     private MovieAdapter searchAdapter;
+    private boolean unifiedSearchAllSources = true;
+    private String lastSearchQuery = "";
+    private int currentSearchPage = 1;
+    private final UnifiedSearchCoordinator unifiedSearchCoordinator = new UnifiedSearchCoordinator();
+    private final SourceHealthChecker sourceHealthChecker = new SourceHealthChecker();
 
     // Library Tab
     private Button btnTabFavorites, btnTabHistory, btnClearHistory;
@@ -249,6 +272,7 @@ public class MainActivity extends AppCompatActivity {
         updateServerUi();
         updateCloudSyncUi();
         updateErrorLogButton();
+        applyResponsiveLayoutMode();
         loadHomeData();
 
         if (updatePrefs.isAutoUpdateEnabled()) {
@@ -281,8 +305,15 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        applyResponsiveLayoutMode();
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
+        unifiedSearchCoordinator.cancel();
         dismissUpdateProgressDialog();
         if (accountSyncDialogHelper != null) {
             accountSyncDialogHelper.destroy();
@@ -316,11 +347,27 @@ public class MainActivity extends AppCompatActivity {
         btnSyncNow = findViewById(R.id.btnSyncNow);
         btnAccountAction = findViewById(R.id.btnAccountAction);
         btnCheckUpdate = findViewById(R.id.btnCheckUpdate);
+        btnCheckSources = findViewById(R.id.btnCheckSources);
         btnViewErrorLogs = findViewById(R.id.btnViewErrorLogs);
         tvAppInfoVersion = findViewById(R.id.tvAppInfoVersion);
         if (tvAppInfoVersion != null) {
             tvAppInfoVersion.setText("FilmKit v" + BuildConfig.VERSION_NAME + " • Android 4.4 KitKat");
         }
+
+        tvNavRail = findViewById(R.id.tvNavRail);
+        bottomNavBar = findViewById(R.id.bottomNav);
+        railHome = findViewById(R.id.railHome);
+        railSearch = findViewById(R.id.railSearch);
+        railLibrary = findViewById(R.id.railLibrary);
+        railAccount = findViewById(R.id.railAccount);
+        ivRailHome = findViewById(R.id.ivRailHome);
+        ivRailSearch = findViewById(R.id.ivRailSearch);
+        ivRailLibrary = findViewById(R.id.ivRailLibrary);
+        ivRailAccount = findViewById(R.id.ivRailAccount);
+        tvRailHome = findViewById(R.id.tvRailHome);
+        tvRailSearch = findViewById(R.id.tvRailSearch);
+        tvRailLibrary = findViewById(R.id.tvRailLibrary);
+        btnRailHealth = findViewById(R.id.btnRailHealth);
 
         // Continue Watching Views
         layoutSectionContinue = findViewById(R.id.layoutSectionContinue);
@@ -362,9 +409,14 @@ public class MainActivity extends AppCompatActivity {
         // Search views
         etSearch = findViewById(R.id.etSearch);
         btnClearSearch = findViewById(R.id.btnClearSearch);
+        btnSearchScope = findViewById(R.id.btnSearchScope);
+        layoutSearchHistory = findViewById(R.id.layoutSearchHistory);
+        rvSearchHistory = findViewById(R.id.rvSearchHistory);
+        btnClearSearchHistory = findViewById(R.id.btnClearSearchHistory);
         rvCategoryChips = findViewById(R.id.rvCategoryChips);
         tvSearchStatus = findViewById(R.id.tvSearchStatus);
         rvSearchResults = findViewById(R.id.rvSearchResults);
+        btnLoadMoreSearch = findViewById(R.id.btnLoadMoreSearch);
 
         // Library views
         btnTabFavorites = findViewById(R.id.btnTabFavorites);
@@ -423,8 +475,23 @@ public class MainActivity extends AppCompatActivity {
         if (btnTopAccount != null) {
             btnTopAccount.setOnClickListener(accountClick);
         }
+        if (railAccount != null) {
+            railAccount.setOnClickListener(accountClick);
+        }
         if (btnAccountAction != null) {
             btnAccountAction.setOnClickListener(accountClick);
+        }
+        View.OnClickListener healthClick = new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                runSourceHealthCheckDialog();
+            }
+        };
+        if (btnCheckSources != null) {
+            btnCheckSources.setOnClickListener(healthClick);
+        }
+        if (btnRailHealth != null) {
+            btnRailHealth.setOnClickListener(healthClick);
         }
         if (btnSyncNow != null) {
             btnSyncNow.setOnClickListener(new View.OnClickListener() {
@@ -449,6 +516,13 @@ public class MainActivity extends AppCompatActivity {
                 btnTopAccount.setColorFilter(ContextCompat.getColor(this, R.color.badge_episode));
             } else {
                 btnTopAccount.clearColorFilter();
+            }
+        }
+        if (ivRailAccount != null) {
+            if (loggedIn) {
+                ivRailAccount.setColorFilter(ContextCompat.getColor(this, R.color.badge_episode));
+            } else {
+                ivRailAccount.clearColorFilter();
             }
         }
         if (tvSyncAccountTitle != null) {
@@ -1233,6 +1307,31 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
+        if (railHome != null) {
+            railHome.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    switchTab(0);
+                }
+            });
+        }
+        if (railSearch != null) {
+            railSearch.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    switchTab(1);
+                }
+            });
+        }
+        if (railLibrary != null) {
+            railLibrary.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    switchTab(2);
+                }
+            });
+        }
+
         btnTopSearch.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1293,7 +1392,22 @@ public class MainActivity extends AppCompatActivity {
         ivNavLibrary.setColorFilter(tabIndex == 2 ? activeColor : inactiveColor);
         tvNavLibrary.setTextColor(tabIndex == 2 ? activeColor : inactiveColor);
 
+        // TV Left Rail sync
+        if (ivRailHome != null && tvRailHome != null) {
+            ivRailHome.setColorFilter(tabIndex == 0 ? activeColor : inactiveColor);
+            tvRailHome.setTextColor(tabIndex == 0 ? activeColor : inactiveColor);
+        }
+        if (ivRailSearch != null && tvRailSearch != null) {
+            ivRailSearch.setColorFilter(tabIndex == 1 ? activeColor : inactiveColor);
+            tvRailSearch.setTextColor(tabIndex == 1 ? activeColor : inactiveColor);
+        }
+        if (ivRailLibrary != null && tvRailLibrary != null) {
+            ivRailLibrary.setColorFilter(tabIndex == 2 ? activeColor : inactiveColor);
+            tvRailLibrary.setTextColor(tabIndex == 2 ? activeColor : inactiveColor);
+        }
+
         if (tabIndex == 1) {
+            refreshSearchHistoryChips();
             etSearch.requestFocus();
             InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
             if (imm != null) {
@@ -1452,13 +1566,14 @@ public class MainActivity extends AppCompatActivity {
         }
 
         // Search Results
+        int gridSpan = calculateAdaptiveGridSpan();
         searchAdapter = new MovieAdapter(this, true, clickListener);
-        rvSearchResults.setLayoutManager(new GridLayoutManager(this, 3));
+        rvSearchResults.setLayoutManager(new GridLayoutManager(this, gridSpan));
         rvSearchResults.setAdapter(searchAdapter);
 
         // Favorites
         favoritesAdapter = new MovieAdapter(this, true, clickListener);
-        rvFavorites.setLayoutManager(new GridLayoutManager(this, 3));
+        rvFavorites.setLayoutManager(new GridLayoutManager(this, gridSpan));
         rvFavorites.setAdapter(favoritesAdapter);
 
         // History
@@ -1526,11 +1641,182 @@ public class MainActivity extends AppCompatActivity {
         btnClearSearch.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                unifiedSearchCoordinator.cancel();
                 etSearch.setText("");
+                lastSearchQuery = "";
+                currentSearchPage = 1;
                 searchAdapter.setMovies(new ArrayList<MovieItem>());
                 tvSearchStatus.setVisibility(View.GONE);
+                if (btnLoadMoreSearch != null) {
+                    btnLoadMoreSearch.setVisibility(View.GONE);
+                }
             }
         });
+
+        if (btnSearchScope != null) {
+            updateSearchScopeButton();
+            btnSearchScope.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    unifiedSearchAllSources = !unifiedSearchAllSources;
+                    updateSearchScopeButton();
+                    String cur = etSearch.getText().toString().trim();
+                    if (!cur.isEmpty()) {
+                        searchMovies(cur);
+                    }
+                }
+            });
+        }
+
+        if (btnClearSearchHistory != null) {
+            btnClearSearchHistory.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dbHelper.clearSearchHistory();
+                    refreshSearchHistoryChips();
+                }
+            });
+        }
+
+        if (btnLoadMoreSearch != null) {
+            btnLoadMoreSearch.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    loadNextSearchPage();
+                }
+            });
+        }
+        refreshSearchHistoryChips();
+    }
+
+    private void updateSearchScopeButton() {
+        if (btnSearchScope == null) return;
+        if (unifiedSearchAllSources) {
+            btnSearchScope.setText("🌐 8 nguồn");
+            btnSearchScope.setBackgroundResource(R.drawable.bg_button_primary);
+        } else {
+            btnSearchScope.setText("🎯 Server này");
+            btnSearchScope.setBackgroundResource(R.drawable.bg_button_secondary);
+        }
+    }
+
+    private void refreshSearchHistoryChips() {
+        if (layoutSearchHistory == null || rvSearchHistory == null || dbHelper == null) return;
+        List<String> queries = dbHelper.getRecentSearchQueries(10);
+        if (queries.isEmpty()) {
+            layoutSearchHistory.setVisibility(View.GONE);
+            return;
+        }
+        layoutSearchHistory.setVisibility(View.VISIBLE);
+        if (rvSearchHistory.getLayoutManager() == null) {
+            rvSearchHistory.setLayoutManager(new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false));
+        }
+        searchHistoryAdapter = new CategoryChipAdapter(this, queries, new CategoryChipAdapter.OnChipClickListener() {
+            @Override
+            public void onChipClick(String chipName, int position) {
+                if (etSearch != null) {
+                    etSearch.setText(chipName);
+                    etSearch.setSelection(chipName.length());
+                }
+                searchMovies(chipName);
+                hideKeyboard();
+            }
+        });
+        rvSearchHistory.setAdapter(searchHistoryAdapter);
+    }
+
+    private int calculateAdaptiveGridSpan() {
+        int widthDp = getResources().getConfiguration().screenWidthDp;
+        if (widthDp >= 900) return 6;
+        if (widthDp >= 640) return 5;
+        if (widthDp >= 480) return 4;
+        return 3;
+    }
+
+    private void applyResponsiveLayoutMode() {
+        int widthDp = getResources().getConfiguration().screenWidthDp;
+        boolean isWideOrTv = widthDp >= 600
+                || getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        if (tvNavRail != null) {
+            tvNavRail.setVisibility(isWideOrTv ? View.VISIBLE : View.GONE);
+        }
+        if (bottomNavBar != null) {
+            bottomNavBar.setVisibility(isWideOrTv ? View.GONE : View.VISIBLE);
+        }
+        int span = calculateAdaptiveGridSpan();
+        if (rvSearchResults != null && rvSearchResults.getLayoutManager() instanceof GridLayoutManager) {
+            ((GridLayoutManager) rvSearchResults.getLayoutManager()).setSpanCount(span);
+        }
+        if (rvFavorites != null && rvFavorites.getLayoutManager() instanceof GridLayoutManager) {
+            ((GridLayoutManager) rvFavorites.getLayoutManager()).setSpanCount(span);
+        }
+    }
+
+    private void runSourceHealthCheckDialog() {
+        if (!isActivitySafe()) return;
+        Toast.makeText(this, "Đang kiểm tra kết nối tới 8 nguồn phim & Firebase...", Toast.LENGTH_SHORT).show();
+        sourceHealthChecker.checkAllAsync(new SourceHealthChecker.Callback() {
+            @Override
+            public void onComplete(List<SourceHealthChecker.SourceStatus> statuses) {
+                if (!isActivitySafe()) return;
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("🩺 Tình trạng Nguồn Phim & Đồng bộ")
+                        .setMessage(SourceHealthChecker.formatReport(statuses))
+                        .setPositiveButton("Kiểm tra lại", new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                runSourceHealthCheckDialog();
+                            }
+                        })
+                        .setNegativeButton("Đóng", null)
+                        .show();
+            }
+        });
+    }
+
+    private void loadNextSearchPage() {
+        if (lastSearchQuery == null || lastSearchQuery.isEmpty()) return;
+        final int nextPage = currentSearchPage + 1;
+        if (btnLoadMoreSearch != null) {
+            btnLoadMoreSearch.setEnabled(false);
+            btnLoadMoreSearch.setText("Đang tải trang " + nextPage + "...");
+        }
+        ApiClient.ApiCallback<List<MovieItem>> pageCb = new ApiClient.ApiCallback<List<MovieItem>>() {
+            @Override
+            public void onSuccess(List<MovieItem> result) {
+                if (!isActivitySafe()) return;
+                if (btnLoadMoreSearch != null) {
+                    btnLoadMoreSearch.setEnabled(true);
+                    btnLoadMoreSearch.setText("➕ Tải thêm phim (Trang tiếp)");
+                }
+                if (result != null && !result.isEmpty()) {
+                    currentSearchPage = nextPage;
+                    searchAdapter.addMovies(result);
+                    tvSearchStatus.setText("Đã tải " + searchAdapter.getItemCount()
+                            + " kết quả cho \"" + lastSearchQuery + "\" (Trang " + currentSearchPage + ")");
+                } else {
+                    if (btnLoadMoreSearch != null) {
+                        btnLoadMoreSearch.setVisibility(View.GONE);
+                    }
+                    Toast.makeText(MainActivity.this, "Đã hiển thị hết kết quả", Toast.LENGTH_SHORT).show();
+                }
+            }
+
+            @Override
+            public void onError(String errorMessage) {
+                if (!isActivitySafe()) return;
+                if (btnLoadMoreSearch != null) {
+                    btnLoadMoreSearch.setEnabled(true);
+                    btnLoadMoreSearch.setText("➕ Tải thêm phim (Trang tiếp)");
+                }
+                Toast.makeText(MainActivity.this, "Không tải thêm được: " + errorMessage, Toast.LENGTH_SHORT).show();
+            }
+        };
+        if (currentServer == SERVER_PHIMMOI) {
+            PhimMoiClient.getInstance().searchMovies(lastSearchQuery, nextPage, pageCb);
+        } else {
+            ApiClient.getInstance().searchMovies(lastSearchQuery, nextPage, pageCb);
+        }
     }
 
     private void setupCategoryChips(final List<String> categories) {
@@ -2149,8 +2435,34 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void searchMovies(final String query) {
+        if (dbHelper != null) {
+            dbHelper.saveSearchQuery(query);
+            refreshSearchHistoryChips();
+        }
+        lastSearchQuery = query;
+        currentSearchPage = 1;
+        if (btnLoadMoreSearch != null) {
+            btnLoadMoreSearch.setVisibility(View.GONE);
+        }
         pbLoading.setVisibility(View.VISIBLE);
         tvSearchStatus.setVisibility(View.VISIBLE);
+
+        if (unifiedSearchAllSources) {
+            tvSearchStatus.setText("🌐 Đang tìm \"" + query + "\" song song trên cả 8 nguồn...");
+            unifiedSearchCoordinator.searchAllSources(query, new UnifiedSearchCoordinator.Callback() {
+                @Override
+                public void onUpdate(UnifiedSearchCoordinator.SearchBatchResult result) {
+                    if (!isActivitySafe()) return;
+                    if (result.finished) {
+                        pbLoading.setVisibility(View.GONE);
+                    }
+                    searchAdapter.setMovies(result.movies);
+                    tvSearchStatus.setText(result.summary);
+                }
+            });
+            return;
+        }
+        unifiedSearchCoordinator.cancel();
         String serverName = "PhimAPI";
         if (currentServer == SERVER_KKPHIM)
             serverName = "KKPhim";
@@ -2227,6 +2539,9 @@ public class MainActivity extends AppCompatActivity {
                         tvSearchStatus.setText("Không tìm thấy kết quả cho \"" + query + "\"");
                     } else {
                         tvSearchStatus.setText("Tìm thấy " + safeList.size() + " kết quả cho \"" + query + "\"");
+                        if (btnLoadMoreSearch != null && safeList.size() >= 10) {
+                            btnLoadMoreSearch.setVisibility(View.VISIBLE);
+                        }
                     }
                 }
 

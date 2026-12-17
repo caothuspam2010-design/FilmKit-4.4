@@ -121,6 +121,15 @@ public class MovieAdapter extends RecyclerView.Adapter<MovieAdapter.MovieViewHol
                 }
             }
         });
+
+        // Subtle Leanback-style D-Pad focus zoom for Android TV Box navigation
+        holder.itemView.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                float scale = hasFocus ? 1.05f : 1.0f;
+                v.animate().scaleX(scale).scaleY(scale).setDuration(120).start();
+            }
+        });
     }
 
     @Override

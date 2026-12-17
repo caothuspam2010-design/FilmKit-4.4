@@ -303,6 +303,22 @@
                         android:textSize="12sp"
                         android:textStyle="bold"
                         tools:text="Server Vietsub" />
+
+                    <Button
+                        android:id="@+id/btnQuickJumpEpisode"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_button_secondary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="🔢 Nhảy tập"
+                        android:textColor="@color/text_white"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
                 </LinearLayout>
 
                 <!-- Server Selection Tabs (Thuyết Minh / Lồng Tiếng / Vietsub) -->

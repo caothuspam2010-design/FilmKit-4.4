@@ -28,10 +28,12 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.security.MessageDigest;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import okhttp3.CacheControl;
@@ -58,16 +60,28 @@ public final class AppUpdater {
         public final String apkUrl;
         @NonNull
         public final String changelog;
+        @NonNull
+        public final String sha256;
 
         public UpdateInfo(
                 int versionCode,
                 @NonNull String versionName,
                 @NonNull String apkUrl,
                 @NonNull String changelog) {
+            this(versionCode, versionName, apkUrl, changelog, "");
+        }
+
+        public UpdateInfo(
+                int versionCode,
+                @NonNull String versionName,
+                @NonNull String apkUrl,
+                @NonNull String changelog,
+                @Nullable String sha256) {
             this.versionCode = versionCode;
             this.versionName = versionName;
             this.apkUrl = apkUrl;
             this.changelog = changelog;
+            this.sha256 = sha256 != null ? sha256.trim().toLowerCase(Locale.US) : "";
         }
 
         public boolean isNewerThan(int currentVersionCode) {
@@ -121,10 +135,11 @@ public final class AppUpdater {
             String versionName = getJsonString(obj, "versionName").trim();
             String apkUrl = getJsonString(obj, "apkUrl").trim();
             String changelog = getJsonString(obj, "changelog").trim();
+            String sha256 = getJsonString(obj, "sha256").trim();
             if (versionCode <= 0 || versionName.isEmpty() || !isValidHttpUrl(apkUrl)) {
                 return null;
             }
-            return new UpdateInfo(versionCode, versionName, apkUrl, changelog);
+            return new UpdateInfo(versionCode, versionName, apkUrl, changelog, sha256);
         } catch (Exception e) {
             return null;
         }
@@ -149,7 +164,7 @@ public final class AppUpdater {
             public void run() {
                 Response response = null;
                 try {
-                    OkHttpClient client = ApiClient.getInstance().getOkHttpClient();
+                    OkHttpClient client = ApiClient.getInstance().getStrictOkHttpClient();
                     Request request = new Request.Builder()
                             .url(updateUrl.trim())
                             .cacheControl(CacheControl.FORCE_NETWORK)
@@ -223,7 +238,9 @@ public final class AppUpdater {
                     ensureWorldAccessibleIfNeeded(updatesDir, false);
 
                     final File finalFile = new File(updatesDir, "FilmKit-v" + info.versionCode + ".apk");
-                    if (finalFile.exists() && isValidDownloadedApk(appContext, finalFile)) {
+                    if (finalFile.exists()
+                            && isValidDownloadedApk(appContext, finalFile)
+                            && verifySha256IfProvided(finalFile, info.sha256)) {
                         ensureWorldAccessibleIfNeeded(finalFile, true);
                         final long cachedLen = finalFile.length();
                         mainHandler.post(new Runnable() {
@@ -246,7 +263,11 @@ public final class AppUpdater {
                         partFile.delete();
                     }
 
-                    OkHttpClient client = ApiClient.getInstance().getStreamingOkHttpClient();
+                    OkHttpClient client = ApiClient.getInstance().getStrictOkHttpClient()
+                            .newBuilder()
+                            .connectTimeout(20, TimeUnit.SECONDS)
+                            .readTimeout(60, TimeUnit.SECONDS)
+                            .build();
                     Request request = new Request.Builder()
                             .url(info.apkUrl.trim())
                             .cacheControl(CacheControl.FORCE_NETWORK)
@@ -320,6 +341,11 @@ public final class AppUpdater {
                         //noinspection ResultOfMethodCallIgnored
                         partFile.delete();
                         throw new IOException("Tệp APK tải về bị lỗi hoặc sai gói ứng dụng");
+                    }
+                    if (!verifySha256IfProvided(partFile, info.sha256)) {
+                        //noinspection ResultOfMethodCallIgnored
+                        partFile.delete();
+                        throw new IOException("Tệp APK tải về không khớp chữ ký kiểm tra SHA-256 (có thể bị hỏng hoặc giả mạo)");
                     }
 
                     if (finalFile.exists()) {
@@ -455,6 +481,47 @@ public final class AppUpdater {
         } catch (Throwable ignored) {
         }
         return true;
+    }
+
+    public static boolean verifySha256IfProvided(@NonNull File file, @Nullable String expectedHex) {
+        if (expectedHex == null || expectedHex.trim().isEmpty()) {
+            return true;
+        }
+        String cleanExpected = expectedHex.trim().toLowerCase(Locale.US);
+        if (cleanExpected.length() != 64) {
+            return false;
+        }
+        String actual = computeFileSha256(file);
+        return cleanExpected.equals(actual);
+    }
+
+    @NonNull
+    public static String computeFileSha256(@NonNull File file) {
+        FileInputStream fis = null;
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            fis = new FileInputStream(file);
+            byte[] buf = new byte[16 * 1024];
+            int n;
+            while ((n = fis.read(buf)) != -1) {
+                md.update(buf, 0, n);
+            }
+            byte[] digest = md.digest();
+            StringBuilder sb = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                sb.append(String.format(Locale.US, "%02x", b & 0xff));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        } finally {
+            if (fis != null) {
+                try {
+                    fis.close();
+                } catch (IOException ignored) {
+                }
+            }
+        }
     }
 
     @NonNull

@@ -107,6 +107,9 @@ public final class SyncSnapshot {
     @SerializedName("deletedFavorites")
     public Map<String, Long> deletedFavorites = new LinkedHashMap<>();
 
+    @SerializedName("watchedEpisodes")
+    public Map<String, List<String>> watchedEpisodes = new LinkedHashMap<>();
+
     public SyncSnapshot() {
     }
 
@@ -150,6 +153,23 @@ public final class SyncSnapshot {
         if (snapshot.deletedFavorites != null) {
             clean.deletedFavorites.putAll(snapshot.deletedFavorites);
         }
+        if (snapshot.watchedEpisodes != null) {
+            for (Map.Entry<String, List<String>> entry : snapshot.watchedEpisodes.entrySet()) {
+                String mSlug = safe(entry.getKey());
+                List<String> eps = entry.getValue();
+                if (mSlug.isEmpty() || eps == null || eps.isEmpty()) continue;
+                List<String> cleanEps = new ArrayList<>();
+                for (String ep : eps) {
+                    String ce = safe(ep);
+                    if (!ce.isEmpty() && !cleanEps.contains(ce)) {
+                        cleanEps.add(ce);
+                    }
+                }
+                if (!cleanEps.isEmpty()) {
+                    clean.watchedEpisodes.put(mSlug, cleanEps);
+                }
+            }
+        }
         return GSON.toJson(clean);
     }
 
@@ -166,6 +186,7 @@ public final class SyncSnapshot {
             if (parsed.favorites == null) parsed.favorites = new ArrayList<>();
             if (parsed.deletedHistory == null) parsed.deletedHistory = new LinkedHashMap<>();
             if (parsed.deletedFavorites == null) parsed.deletedFavorites = new LinkedHashMap<>();
+            if (parsed.watchedEpisodes == null) parsed.watchedEpisodes = new LinkedHashMap<>();
             parsed.accountName = safe(parsed.accountName);
             parsed.profileName = normalizeProfileName(parsed.profileName);
             return parsed;

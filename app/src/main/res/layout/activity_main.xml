@@ -37,7 +37,7 @@
             android:paddingEnd="5dp"
             android:paddingTop="2dp"
             android:paddingBottom="2dp"
-            android:text="v2.1.0"
+            android:text="v2.2.0"
             android:textColor="@color/text_white"
             android:textSize="9sp"
             android:textStyle="bold" />
@@ -121,13 +121,157 @@
             app:srcCompat="@drawable/ic_account" />
     </LinearLayout>
 
+    <!-- TV / Landscape Left Navigation Rail (shown automatically on TV / wide landscape screens) -->
+    <LinearLayout
+        android:id="@+id/tvNavRail"
+        android:layout_width="76dp"
+        android:layout_height="match_parent"
+        android:layout_below="@+id/topBar"
+        android:layout_alignParentStart="true"
+        android:background="@color/bg_card"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingTop="14dp"
+        android:paddingBottom="14dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/railHome"
+            android:layout_width="64dp"
+            android:layout_height="54dp"
+            android:background="@drawable/bg_nav_focus"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/ivRailHome"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@null"
+                app:srcCompat="@drawable/ic_home" />
+
+            <TextView
+                android:id="@+id/tvRailHome"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/nav_home"
+                android:textColor="@color/primary"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/railSearch"
+            android:layout_width="64dp"
+            android:layout_height="54dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_nav_focus"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/ivRailSearch"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@null"
+                app:srcCompat="@drawable/ic_search" />
+
+            <TextView
+                android:id="@+id/tvRailSearch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/nav_search"
+                android:textColor="@color/text_gray"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/railLibrary"
+            android:layout_width="64dp"
+            android:layout_height="54dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_nav_focus"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/ivRailLibrary"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@null"
+                app:srcCompat="@drawable/ic_favorite_border" />
+
+            <TextView
+                android:id="@+id/tvRailLibrary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/nav_library"
+                android:textColor="@color/text_gray"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/railAccount"
+            android:layout_width="64dp"
+            android:layout_height="54dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_nav_focus"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/ivRailAccount"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@null"
+                app:srcCompat="@drawable/ic_account" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/nav_account"
+                android:textColor="@color/text_gray"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <Button
+            android:id="@+id/btnRailHealth"
+            android:layout_width="64dp"
+            android:layout_height="34dp"
+            android:background="@drawable/bg_button_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:text="🩺 Nguồn"
+            android:textColor="@color/text_white"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
     <!-- Main Container -->
     <FrameLayout
         android:id="@+id/contentContainer"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_above="@+id/bottomNav"
-        android:layout_below="@+id/topBar">
+        android:layout_below="@+id/topBar"
+        android:layout_toEndOf="@+id/tvNavRail">
 
         <!-- 1. HOME TAB -->
         <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
@@ -614,6 +758,62 @@
                     android:padding="4dp"
                     android:visibility="gone"
                     app:srcCompat="@drawable/ic_pause" />
+
+                <Button
+                    android:id="@+id/btnSearchScope"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_button_primary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:text="🌐 8 nguồn"
+                    android:textColor="@color/text_white"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Recent Search History (TV remote quick pick) -->
+            <LinearLayout
+                android:id="@+id/layoutSearchHistory"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"
+                    android:text="🕒 Gần đây:"
+                    android:textColor="@color/text_gray"
+                    android:textSize="11sp" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvSearchHistory"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:clipToPadding="false"
+                    android:orientation="horizontal" />
+
+                <Button
+                    android:id="@+id/btnClearSearchHistory"
+                    android:layout_width="wrap_content"
+                    android:layout_height="26dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_button_secondary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:text="Xóa"
+                    android:textColor="@color/text_light_gray"
+                    android:textSize="10sp" />
             </LinearLayout>
 
             <!-- Category Filter Chips -->
@@ -621,7 +821,7 @@
                 android:id="@+id/rvCategoryChips"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="10dp"
                 android:clipToPadding="false"
                 android:orientation="horizontal" />
 
@@ -630,7 +830,7 @@
                 android:id="@+id/tvSearchStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="8dp"
                 android:textColor="@color/text_gray"
                 android:textSize="12sp"
                 android:visibility="gone"
@@ -640,9 +840,24 @@
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rvSearchResults"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
                 android:layout_marginTop="8dp"
                 android:clipToPadding="false" />
+
+            <Button
+                android:id="@+id/btnLoadMoreSearch"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_button_secondary"
+                android:clickable="true"
+                android:focusable="true"
+                android:text="➕ Tải thêm phim (Trang tiếp)"
+                android:textColor="@color/text_white"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
         </LinearLayout>
 
         <!-- 3. LIBRARY TAB (Favorites & History) -->
@@ -834,7 +1049,7 @@
                     android:id="@+id/tvAppInfoVersion"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="FilmKit v2.1.0 • Android 4.4 KitKat"
+                    android:text="FilmKit v2.2.0 • Android 4.4 KitKat"
                     android:textColor="@color/primary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -843,7 +1058,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="8 nguồn HLS ổn định • Đồng bộ đa thiết bị • Cập nhật GitHub"
+                    android:text="Tìm 8 nguồn • TLS Chuẩn • Đồng bộ Firebase • Tối ưu TV Box"
                     android:textColor="@color/text_gray"
                     android:textSize="11sp" />
 
@@ -858,13 +1073,28 @@
                         android:id="@+id/btnCheckUpdate"
                         android:layout_width="wrap_content"
                         android:layout_height="36dp"
-                        android:layout_marginEnd="8dp"
+                        android:layout_marginEnd="6dp"
                         android:background="@drawable/bg_button_primary"
                         android:clickable="true"
                         android:focusable="true"
-                        android:paddingStart="14dp"
-                        android:paddingEnd="14dp"
-                        android:text="🔄 Kiểm tra &amp; Cập nhật"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="🔄 Cập nhật"
+                        android:textColor="@color/text_white"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnCheckSources"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_button_secondary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="🩺 Kiểm tra nguồn"
                         android:textColor="@color/text_white"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -876,8 +1106,8 @@
                         android:background="@drawable/bg_button_secondary"
                         android:clickable="true"
                         android:focusable="true"
-                        android:paddingStart="14dp"
-                        android:paddingEnd="14dp"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
                         android:text="📋 Nhật ký lỗi (0)"
                         android:textColor="@color/text_white"
                         android:textSize="12sp"

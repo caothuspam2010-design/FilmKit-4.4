@@ -39,6 +39,7 @@ public class ApiClient {
     private static ApiClient instance;
     private final OkHttpClient okHttpClient;
     private final OkHttpClient streamingOkHttpClient;
+    private final OkHttpClient strictOkHttpClient;
     private final Gson gson;
     private final Handler mainHandler;
 
@@ -86,6 +87,31 @@ public class ApiClient {
                 .followSslRedirects(true)
                 .retryOnConnectionFailure(true)
                 .build();
+
+        // Strict TLS OkHttpClient (verifies X.509 cert chain against bundled modern Root CAs + system CAs
+        // and enforces strict RFC-2818 hostname verification) for Firebase Auth, Firestore, and GitHub Updater
+        OkHttpClient.Builder strictBuilder = new OkHttpClient.Builder()
+                .dns(new FallbackDns())
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(25, TimeUnit.SECONDS)
+                .writeTimeout(15, TimeUnit.SECONDS)
+                .followRedirects(true)
+                .followSslRedirects(true)
+                .retryOnConnectionFailure(true)
+                .protocols(Collections.singletonList(Protocol.HTTP_1_1));
+        try {
+            StrictTrustManager strictTrustManager = StrictTrustManager.getOrCreateDefault();
+            TLSSocketFactory strictSocketFactory = new TLSSocketFactory(new TrustManager[]{strictTrustManager});
+            strictBuilder.sslSocketFactory(strictSocketFactory, strictTrustManager);
+            ConnectionSpec strictModernTls = new ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS)
+                    .tlsVersions(TlsVersion.TLS_1_3, TlsVersion.TLS_1_2)
+                    .allEnabledCipherSuites()
+                    .build();
+            strictBuilder.connectionSpecs(Arrays.asList(strictModernTls, ConnectionSpec.CLEARTEXT));
+        } catch (Exception e) {
+            Log.e(TAG, "Error configuring strict TLS OkHttpClient", e);
+        }
+        strictOkHttpClient = strictBuilder.build();
     }
 
     public static synchronized ApiClient getInstance() {
@@ -101,6 +127,15 @@ public class ApiClient {
 
     public OkHttpClient getStreamingOkHttpClient() {
         return streamingOkHttpClient;
+    }
+
+    /**
+     * Returns an OkHttpClient enforcing strict X.509 certificate + hostname verification
+     * (using bundled modern Root CAs + platform CAs over Conscrypt TLS 1.3/1.2).
+     * Use for Firebase Auth, Firestore sync, and GitHub auto-update requests.
+     */
+    public OkHttpClient getStrictOkHttpClient() {
+        return strictOkHttpClient;
     }
 
     public void getLatestMovies(int page, final ApiCallback<List<MovieItem>> callback) {

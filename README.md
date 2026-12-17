@@ -1,14 +1,32 @@
-# FilmKit v2.1.0 - Ứng dụng xem phim Online cho Android 4.4 KitKat & Android TV Box
+# FilmKit v2.2.0 - Ứng dụng xem phim Online cho Android 4.4 KitKat & Android TV Box
 
-Ứng dụng xem phim trực tuyến được thiết kế và tối ưu hóa chuyên sâu dành riêng cho hệ điều hành **Android 4.4 KitKat (API level 19)** trở lên và các dòng Android TV Box thế hệ cũ, giữ lại **8 nguồn phát trực tiếp HLS ổn định đã xác thực**, hỗ trợ **đăng nhập & đăng ký trực tiếp bằng Tài khoản + Mật khẩu để đồng bộ lịch sử phim đang xem trên nhiều thiết bị (Firebase Cloud Sync)**, và tích hợp **tự động kiểm tra, tải và cài đặt bản cập nhật từ GitHub** với thư viện **Conscrypt BoringSSL (TLS 1.3 / TLS 1.2 AEAD GCM)**.
+Ứng dụng xem phim trực tuyến được thiết kế và tối ưu hóa chuyên sâu dành riêng cho hệ điều hành **Android 4.4 KitKat (API level 19)** trở lên và các dòng Android TV Box thế hệ cũ, hỗ trợ **tìm kiếm gộp song song 8 nguồn HLS**, **trình phát tối ưu RAM KitKat + điều khiển remote TV**, **đăng nhập & đồng bộ đa thiết bị qua Firebase (Strict TLS)**, và **tự động kiểm tra, xác thực SHA-256 và cài đặt bản cập nhật từ GitHub**.
 
 ---
 
-## 📱 File APK mới nhất (v2.1.0)
+## 📱 File APK mới nhất (v2.2.0)
 * **GitHub Releases**: [https://github.com/caothuspam2010-design/FilmKit-4.4/releases/latest](https://github.com/caothuspam2010-design/FilmKit-4.4/releases/latest)
 * **Link cập nhật tự động (gắn sẵn trong app)**: `https://raw.githubusercontent.com/caothuspam2010-design/FilmKit-4.4/main/version.json`
-* **Tên file**: `FilmKit-v2.1.0-Android4.4.apk` (và bản sao `FilmKit-Android4.4.apk` tại thư mục gốc sau khi build)
-* **Phiên bản**: Version Code: `32` - Version Name: `2.1.0`
+* **Tên file**: `FilmKit-v2.2.0-Android4.4.apk` (và bản sao `FilmKit-Android4.4.apk` tại thư mục gốc sau khi build)
+* **Phiên bản**: Version Code: `33` - Version Name: `2.2.0`
+* **SHA-256**: `c73e6dd81016e99fe80b849a09277c63d1e966169153c6fd2751c09bf9b58a92`
+
+---
+
+## 🚀 Các nâng cấp toàn diện trong phiên bản v2.2.0
+
+* **Phương án A — Trải nghiệm Xem phim & Tìm kiếm gộp đa nguồn**:
+  * **Tìm kiếm gộp song song 8 nguồn (`UnifiedSearchCoordinator`)**: Gõ tên phim 1 lần tìm đồng thời trên `PhimAPI`, `HHTM.shop`, `HH3DHay.shop`, `YanHH3D.you`, `Tu Tiên TV`, `Trạm HH3D`, `PhimMoi`, `TVHay`, tự gắn nhãn nguồn, loại trùng và ưu tiên phim khớp tên không dấu lên đầu; hỗ trợ nút chuyển nhanh giữa **🌐 8 nguồn** và **🎯 Server này**, **Lịch sử tìm kiếm gần đây** (SQLite) và **Tải thêm trang**.
+  * **Nâng cấp Trình phát (`PlayerActivity`)**: Bộ đệm RAM thích ứng riêng cho Android 4.4 / máy RAM thấp (`DefaultLoadControl`), nút **Tốc độ phát (`0.75x – 2.0x`)**, **Bỏ qua Intro (`+85s`)**, chọn **Kênh âm thanh / Phụ đề HLS** (`DefaultTrackSelector`), **Khóa cảm ứng màn hình**, và **Đếm ngược 5 giây chuyển tập** hỗ trợ nút *Phát ngay* / *Hủy*.
+* **Phương án B — Gia cố Bảo mật Strict TLS, Xác thực SHA-256 & Kiểm tra Nguồn**:
+  * **Strict TLS trên Android 4.4 (`StrictTrustManager` + `res/raw/trusted_roots.pem`)**: Tích hợp 36 chứng chỉ gốc chính thức (Google Trust Services, DigiCert, Sectigo, ISRG/Let's Encrypt, GlobalSign, USERTrust, Amazon) kết hợp xác thực tên miền chuẩn cho toàn bộ lưu lượng **Firebase Auth, Cloud Firestore và GitHub Auto-Updater** (`ApiClient.getStrictOkHttpClient()`).
+  * **Xác thực SHA-256 trong `AppUpdater`** trước khi cài đặt APK, tắt `android:allowBackup="false"` bảo vệ `refreshToken`, và thêm công cụ **🩺 Kiểm tra nguồn** đo ping & trạng thái trực tiếp cả 8 nguồn + Firebase ngay trong app (`SourceHealthChecker`).
+* **Phương án C — Quản lý Tài khoản Firebase đầy đủ & Tập đã xem (`✓`)**:
+  * Nâng cấp CSDL `DatabaseHelper` lên v2 bằng migration **không xóa dữ liệu cũ** (`watched_episodes`, `search_history`), tự động đánh dấu `✓` tập đã xem trên `MovieDetailActivity` và đồng bộ lên đám mây qua `SyncSnapshot.watchedEpisodes`, kèm nút **🔢 Nhảy nhanh tập phim**.
+  * Bổ sung **Liệt kê / Chuyển / Xóa hồ sơ đám mây**, **Đổi mật khẩu**, **Quên mật khẩu (Email)** và **Xóa vĩnh viễn tài khoản đám mây**.
+* **Phương án D & E — Giao diện Android TV Box & Tự động hóa CI**:
+  * Tự động chuyển sang **Thanh điều hướng bên trái (`TV Navigation Rail`)** + **Lưới 4–6 cột thích ứng** trên TV/màn hình ngang, hiệu ứng phóng to nhẹ khi focus D-Pad, hỗ trợ phím remote TV (`0–9` nhập số tập nhảy nhanh, `CH+/CH-` chuyển tập, `MENU/INFO` mở menu nhanh).
+  * Gia cố `app/proguard-rules.pro`, bật R8 cho bản `release`, và thêm sẵn mẫu cấu hình **GitHub Actions CI** (`ci/android-ci.yml`).
 
 ---
 

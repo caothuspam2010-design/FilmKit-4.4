@@ -18,9 +18,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Coordinates username/password registration, login, silent token refresh,
- * logout, automatic debounced background sync, and manual sync between local
- * SQLite (DatabaseHelper) and Cloud Firestore via pure HTTPS REST APIs.
+ * Coordinates username/password registration, login, password management,
+ * profile listing/deletion, silent token refresh, automatic debounced background sync,
+ * and manual sync between local SQLite (DatabaseHelper) and Cloud Firestore.
  */
 public final class CloudSyncManager {
     private static final long MIN_AUTO_PULL_INTERVAL_MS = 60L * 1000L;
@@ -50,6 +50,18 @@ public final class CloudSyncManager {
 
     public interface SyncCallback {
         void onSuccess(SyncResult result);
+
+        void onError(String message);
+    }
+
+    public interface ProfilesCallback {
+        void onSuccess(List<FirebaseSyncClient.ProfileSummary> profiles);
+
+        void onError(String message);
+    }
+
+    public interface SimpleCallback {
+        void onSuccess(String message);
 
         void onError(String message);
     }
@@ -120,6 +132,18 @@ public final class CloudSyncManager {
         if (slug != null && !slug.trim().isEmpty()) {
             prefs.clearHistoryDeleted(slug);
         }
+        prefs.markDirty();
+        if (prefs.isLoggedIn() && prefs.isAutoSyncEnabled()) {
+            scheduleDebouncedSync();
+        }
+    }
+
+    public void notifyEpisodeWatchedLocally(String movieSlug, String episodeSlug) {
+        if (movieSlug == null || movieSlug.trim().isEmpty()
+                || episodeSlug == null || episodeSlug.trim().isEmpty()) {
+            return;
+        }
+        dbHelper.markEpisodeWatched(movieSlug, episodeSlug, System.currentTimeMillis());
         prefs.markDirty();
         if (prefs.isLoggedIn() && prefs.isAutoSyncEnabled()) {
             scheduleDebouncedSync();
@@ -229,6 +253,142 @@ public final class CloudSyncManager {
                             }
                         });
                     }
+                }
+            }
+        });
+    }
+
+    public void listCloudProfiles(final ProfilesCallback callback) {
+        if (!prefs.isLoggedIn()) {
+            if (callback != null) {
+                mainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        callback.onError("Bạn chưa đăng nhập");
+                    }
+                });
+            }
+            return;
+        }
+        executor.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    String uid = prefs.getUid();
+                    String idToken = ensureFreshIdToken(System.currentTimeMillis(), false);
+                    List<FirebaseSyncClient.ProfileSummary> list;
+                    try {
+                        list = firebaseClient.listProfiles(uid, idToken);
+                    } catch (FirebaseSyncClient.AuthExpiredException expired) {
+                        idToken = ensureFreshIdToken(System.currentTimeMillis(), true);
+                        list = firebaseClient.listProfiles(uid, idToken);
+                    }
+                    final List<FirebaseSyncClient.ProfileSummary> finalList = list;
+                    if (callback != null) {
+                        mainHandler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                callback.onSuccess(finalList);
+                            }
+                        });
+                    }
+                } catch (Exception e) {
+                    final String msg = safeErrorMessage(e, "Không tải được danh sách hồ sơ");
+                    if (callback != null) {
+                        mainHandler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                callback.onError(msg);
+                            }
+                        });
+                    }
+                }
+            }
+        });
+    }
+
+    public void deleteCloudProfile(final String profileName, final SimpleCallback callback) {
+        if (!prefs.isLoggedIn()) {
+            postSimpleError(callback, "Bạn chưa đăng nhập");
+            return;
+        }
+        final String clean = SyncSnapshot.normalizeProfileName(profileName);
+        executor.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    String uid = prefs.getUid();
+                    String idToken = ensureFreshIdToken(System.currentTimeMillis(), false);
+                    try {
+                        firebaseClient.deleteProfile(uid, idToken, clean);
+                    } catch (FirebaseSyncClient.AuthExpiredException expired) {
+                        idToken = ensureFreshIdToken(System.currentTimeMillis(), true);
+                        firebaseClient.deleteProfile(uid, idToken, clean);
+                    }
+                    if (clean.equals(prefs.getProfileName()) && !"default".equals(clean)) {
+                        prefs.setProfileName("default");
+                    }
+                    notifyListeners();
+                    postSimpleSuccess(callback, "Đã xóa hồ sơ '" + clean + "' trên đám mây");
+                } catch (Exception e) {
+                    postSimpleError(callback, safeErrorMessage(e, "Không xóa được hồ sơ"));
+                }
+            }
+        });
+    }
+
+    public void changePassword(final String newPassword, final SimpleCallback callback) {
+        if (!prefs.isLoggedIn()) {
+            postSimpleError(callback, "Bạn chưa đăng nhập");
+            return;
+        }
+        executor.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    String idToken = ensureFreshIdToken(System.currentTimeMillis(), true);
+                    FirebaseSyncClient.AuthSession updated = firebaseClient.changePassword(idToken, newPassword);
+                    prefs.updateTokens(updated.idToken, updated.refreshToken, updated.expiresAtMs);
+                    postSimpleSuccess(callback, "Đã đổi mật khẩu thành công");
+                } catch (Exception e) {
+                    postSimpleError(callback, safeErrorMessage(e, "Đổi mật khẩu thất bại"));
+                }
+            }
+        });
+    }
+
+    public void sendPasswordReset(final String rawEmail, final SimpleCallback callback) {
+        executor.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    firebaseClient.sendPasswordResetEmail(rawEmail);
+                    postSimpleSuccess(callback, "Đã gửi Email hướng dẫn đặt lại mật khẩu. Hãy kiểm tra hộp thư (kể cả Spam).");
+                } catch (Exception e) {
+                    postSimpleError(callback, safeErrorMessage(e, "Không gửi được Email đặt lại mật khẩu"));
+                }
+            }
+        });
+    }
+
+    public void deleteCloudAccount(final SimpleCallback callback) {
+        if (!prefs.isLoggedIn()) {
+            postSimpleError(callback, "Bạn chưa đăng nhập");
+            return;
+        }
+        executor.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    String uid = prefs.getUid();
+                    String idToken = ensureFreshIdToken(System.currentTimeMillis(), true);
+                    firebaseClient.deleteAccount(uid, idToken);
+                    mainHandler.removeCallbacks(debouncedSyncRunnable);
+                    prefs.clearSession();
+                    notifyListeners();
+                    postSimpleSuccess(callback, "Đã xóa vĩnh viễn tài khoản đám mây (lịch sử trên máy này vẫn được giữ nguyên)");
+                } catch (Exception e) {
+                    postSimpleError(callback, safeErrorMessage(e, "Không thể xóa tài khoản"));
                 }
             }
         });
@@ -405,7 +565,30 @@ public final class CloudSyncManager {
         local.favorites = dbHelper.getAllFavoriteEntries();
         local.deletedHistory = prefs.getDeletedHistoryMap();
         local.deletedFavorites = prefs.getDeletedFavoritesMap();
+        local.watchedEpisodes = dbHelper.getAllWatchedEpisodesMap();
         return local;
+    }
+
+    private void postSimpleSuccess(final SimpleCallback cb, final String msg) {
+        if (cb != null) {
+            mainHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    cb.onSuccess(msg);
+                }
+            });
+        }
+    }
+
+    private void postSimpleError(final SimpleCallback cb, final String msg) {
+        if (cb != null) {
+            mainHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    cb.onError(msg);
+                }
+            });
+        }
     }
 
     private void notifyListeners() {

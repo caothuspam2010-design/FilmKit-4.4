@@ -1,5 +1,6 @@
 package com.filmkit.android44.ui;
 
+import android.app.ActivityManager;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -63,19 +64,27 @@ import com.filmkit.android44.sync.CloudSyncManager;
 import com.filmkit.android44.util.AppErrorLogger;
 import com.filmkit.android44.util.PlaybackDataHolder;
 import com.google.android.exoplayer2.C;
+import com.google.android.exoplayer2.DefaultLoadControl;
 import com.google.android.exoplayer2.DefaultRenderersFactory;
 import com.google.android.exoplayer2.ExoPlayer;
+import com.google.android.exoplayer2.Format;
+import com.google.android.exoplayer2.LoadControl;
 import com.google.android.exoplayer2.MediaItem;
 import com.google.android.exoplayer2.PlaybackException;
 import com.google.android.exoplayer2.Player;
 import com.google.android.exoplayer2.audio.AudioAttributes;
 import com.google.android.exoplayer2.source.MediaSource;
 import com.google.android.exoplayer2.source.ProgressiveMediaSource;
+import com.google.android.exoplayer2.source.TrackGroup;
+import com.google.android.exoplayer2.source.TrackGroupArray;
 import com.google.android.exoplayer2.source.UnrecognizedInputFormatException;
 import com.google.android.exoplayer2.source.hls.HlsMediaSource;
+import com.google.android.exoplayer2.trackselection.DefaultTrackSelector;
+import com.google.android.exoplayer2.trackselection.MappingTrackSelector;
 import com.google.android.exoplayer2.ui.AspectRatioFrameLayout;
 import com.google.android.exoplayer2.ui.PlayerView;
 import com.google.android.exoplayer2.upstream.DataSource;
+import com.google.android.exoplayer2.upstream.DefaultAllocator;
 import com.google.android.exoplayer2.upstream.DefaultLoadErrorHandlingPolicy;
 import com.google.android.exoplayer2.upstream.HttpDataSource;
 import com.google.android.exoplayer2.upstream.LoadErrorHandlingPolicy;
@@ -129,16 +138,27 @@ public class PlayerActivity extends AppCompatActivity {
     private PlayerView playerView;
     private WebView webViewPlayer;
     private ExoPlayer player;
+    private DefaultTrackSelector trackSelector;
     private DatabaseHelper dbHelper;
     private ExecutorService dbExecutor;
     private long lastHistorySavedAtMs = 0L;
     private int playbackGeneration = 0;
+    private boolean currentEpisodeMarkedWatched = false;
+    private boolean isScreenLocked = false;
+    private float currentPlaybackSpeed = 1.0f;
+    private static final float[] SPEED_OPTIONS = {0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f};
+    private static final long SKIP_INTRO_MS = 85_000L;
+    private int autoNextRemainingSec = 0;
+    private final StringBuilder remoteDigitBuffer = new StringBuilder();
 
     // Controls views
     private View controlsOverlay;
     private ImageView btnPlayerBack, btnAspectRatio;
-    private Button btnServerAudio, btnQuality;
-    private Button btnSelectEpisode, btnTopSelectEpisode, btnNextEpisode;
+    private Button btnServerAudio, btnQuality, btnAudioTracks, btnPlaybackSpeed, btnLockScreen, btnUnlockScreen;
+    private Button btnSkipIntro, btnSelectEpisode, btnTopSelectEpisode, btnNextEpisode;
+    private View layoutAutoNext;
+    private TextView tvAutoNextTitle;
+    private Button btnAutoNextPlayNow, btnAutoNextCancel;
     private TextView tvPlayerTitle, tvPlayerEpisode;
     private ImageView btnRewind, btnPlayPause, btnForward;
     private TextView tvCurrentTime, tvDuration;
@@ -194,6 +214,58 @@ public class PlayerActivity extends AppCompatActivity {
         }
     };
 
+    private final Runnable autoNextTickRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!isActivitySafe() || layoutAutoNext == null || layoutAutoNext.getVisibility() != View.VISIBLE) {
+                return;
+            }
+            if (autoNextRemainingSec <= 0) {
+                cancelAutoNextCountdown();
+                playNextEpisode();
+                return;
+            }
+            if (tvAutoNextTitle != null) {
+                tvAutoNextTitle.setText("Chuyển tập tiếp theo sau " + autoNextRemainingSec + "s...");
+            }
+            autoNextRemainingSec--;
+            handler.postDelayed(this, 1000);
+        }
+    };
+
+    private final Runnable commitRemoteDigitsRunnable = new Runnable() {
+        @Override
+        public void run() {
+            String digits = remoteDigitBuffer.toString().trim();
+            remoteDigitBuffer.setLength(0);
+            if (digits.isEmpty() || !isActivitySafe() || episodeList == null || episodeList.isEmpty()) {
+                return;
+            }
+            try {
+                int targetNum = Integer.parseInt(digits);
+                int targetIdx = -1;
+                for (int i = 0; i < episodeList.size(); i++) {
+                    EpisodeItem ep = episodeList.get(i);
+                    int n = SourceUtils.extractEpisodeNumber(ep.getName(), ep.getSlug());
+                    if (n == targetNum) {
+                        targetIdx = i;
+                        break;
+                    }
+                }
+                if (targetIdx < 0 && targetNum >= 1 && targetNum <= episodeList.size()) {
+                    targetIdx = targetNum - 1;
+                }
+                if (targetIdx >= 0) {
+                    Toast.makeText(PlayerActivity.this, "Chuyển sang Tập " + targetNum, Toast.LENGTH_SHORT).show();
+                    playEpisodeAtIndex(targetIdx);
+                } else {
+                    Toast.makeText(PlayerActivity.this, "Không có Tập " + targetNum, Toast.LENGTH_SHORT).show();
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+    };
+
     private final Runnable updateProgressRunnable = new Runnable() {
         @Override
         public void run() {
@@ -225,6 +297,9 @@ public class PlayerActivity extends AppCompatActivity {
                 if (pos > 2000 && (now - lastHistorySavedAtMs) >= HISTORY_SAVE_INTERVAL_MS) {
                     lastHistorySavedAtMs = now;
                     saveWatchPositionAsync(pos, dur);
+                }
+                if (!currentEpisodeMarkedWatched && dur > 60_000L && pos >= (long) (dur * 0.65d)) {
+                    markCurrentEpisodeWatchedAsync();
                 }
             }
             handler.postDelayed(this, 1000);
@@ -372,9 +447,18 @@ public class PlayerActivity extends AppCompatActivity {
         btnAspectRatio = findViewById(R.id.btnAspectRatio);
         btnServerAudio = findViewById(R.id.btnServerAudio);
         btnQuality = findViewById(R.id.btnQuality);
+        btnAudioTracks = findViewById(R.id.btnAudioTracks);
+        btnPlaybackSpeed = findViewById(R.id.btnPlaybackSpeed);
+        btnLockScreen = findViewById(R.id.btnLockScreen);
+        btnUnlockScreen = findViewById(R.id.btnUnlockScreen);
+        btnSkipIntro = findViewById(R.id.btnSkipIntro);
         btnTopSelectEpisode = findViewById(R.id.btnTopSelectEpisode);
         btnSelectEpisode = findViewById(R.id.btnSelectEpisode);
         btnNextEpisode = findViewById(R.id.btnNextEpisode);
+        layoutAutoNext = findViewById(R.id.layoutAutoNext);
+        tvAutoNextTitle = findViewById(R.id.tvAutoNextTitle);
+        btnAutoNextPlayNow = findViewById(R.id.btnAutoNextPlayNow);
+        btnAutoNextCancel = findViewById(R.id.btnAutoNextCancel);
 
         tvPlayerTitle = findViewById(R.id.tvPlayerTitle);
         tvPlayerEpisode = findViewById(R.id.tvPlayerEpisode);
@@ -510,9 +594,76 @@ public class PlayerActivity extends AppCompatActivity {
         btnNextEpisode.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                cancelAutoNextCountdown();
                 playNextEpisode();
             }
         });
+
+        if (btnSkipIntro != null) {
+            btnSkipIntro.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    seekRelative(SKIP_INTRO_MS);
+                    Toast.makeText(PlayerActivity.this, "Bỏ qua mở đầu (+85 giây)", Toast.LENGTH_SHORT).show();
+                    resetHideControlsTimer();
+                }
+            });
+        }
+
+        if (btnPlaybackSpeed != null) {
+            btnPlaybackSpeed.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showPlaybackSpeedDialog();
+                }
+            });
+        }
+
+        if (btnAudioTracks != null) {
+            btnAudioTracks.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showAudioSubtitleTrackDialog();
+                }
+            });
+        }
+
+        if (btnLockScreen != null) {
+            btnLockScreen.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    setScreenLocked(true);
+                }
+            });
+        }
+
+        if (btnUnlockScreen != null) {
+            btnUnlockScreen.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    setScreenLocked(false);
+                }
+            });
+        }
+
+        if (btnAutoNextPlayNow != null) {
+            btnAutoNextPlayNow.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    cancelAutoNextCountdown();
+                    playNextEpisode();
+                }
+            });
+        }
+
+        if (btnAutoNextCancel != null) {
+            btnAutoNextCancel.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    cancelAutoNextCountdown();
+                }
+            });
+        }
 
         btnAspectRatio.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -584,12 +735,20 @@ public class PlayerActivity extends AppCompatActivity {
                 new GestureDetector.SimpleOnGestureListener() {
                     @Override
                     public boolean onSingleTapConfirmed(MotionEvent e) {
+                        if (isScreenLocked) {
+                            flashUnlockButton();
+                            return true;
+                        }
                         toggleControls();
                         return true;
                     }
 
                     @Override
                     public boolean onDoubleTap(MotionEvent e) {
+                        if (isScreenLocked) {
+                            flashUnlockButton();
+                            return true;
+                        }
                         int screenWidth = getResources().getDisplayMetrics().widthPixels;
                         if (e.getX() > (screenWidth * 2f / 3f)) {
                             if (player != null) {
@@ -609,7 +768,7 @@ public class PlayerActivity extends AppCompatActivity {
 
                     @Override
                     public boolean onScroll(MotionEvent e1, MotionEvent e2, float distanceX, float distanceY) {
-                        if (e1 == null || e2 == null)
+                        if (isScreenLocked || e1 == null || e2 == null)
                             return false;
                         int screenWidth = getResources().getDisplayMetrics().widthPixels;
                         int screenHeight = getResources().getDisplayMetrics().heightPixels;
@@ -960,20 +1119,24 @@ public class PlayerActivity extends AppCompatActivity {
         } catch (Throwable ignored) {
         }
 
-        try {
-            TLSSocketFactory tls = new TLSSocketFactory();
-            TrustAllManager trustAll = new TrustAllManager();
-            HttpsURLConnection.setDefaultSSLSocketFactory(tls);
-            HttpsURLConnection.setDefaultHostnameVerifier(trustAll);
-        } catch (Exception ignored) {
-        }
+        currentEpisodeMarkedWatched = false;
+        cancelAutoNextCountdown();
 
         DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this)
                 .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
                 .setEnableDecoderFallback(true);
 
-        player = new ExoPlayer.Builder(this, renderersFactory).build();
+        trackSelector = new DefaultTrackSelector(this);
+        LoadControl loadControl = buildAdaptiveLoadControl();
+
+        player = new ExoPlayer.Builder(this, renderersFactory)
+                .setTrackSelector(trackSelector)
+                .setLoadControl(loadControl)
+                .build();
         player.setWakeMode(C.WAKE_MODE_NETWORK);
+        if (currentPlaybackSpeed != 1.0f) {
+            player.setPlaybackSpeed(currentPlaybackSpeed);
+        }
         AudioAttributes audioAttributes = new AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
                 .setContentType(C.CONTENT_TYPE_MOVIE)
@@ -1034,14 +1197,14 @@ public class PlayerActivity extends AppCompatActivity {
                             || (m3u8Url != null && m3u8Url.contains(".m3u8")))) {
                         btnQuality.setVisibility(View.VISIBLE);
                     }
+                    updateAudioTracksButtonVisibility();
                     if (miniProgressBar != null && controlsOverlay.getVisibility() != View.VISIBLE) {
                         miniProgressBar.setVisibility(View.VISIBLE);
                     }
                 } else if (playbackState == Player.STATE_ENDED) {
+                    markCurrentEpisodeWatchedAsync();
                     if (hasNextEpisode()) {
-                        Toast.makeText(PlayerActivity.this, "Đang chuyển sang tập tiếp theo...", Toast.LENGTH_SHORT)
-                                .show();
-                        playNextEpisode();
+                        startAutoNextCountdown();
                     }
                 }
             }
@@ -2166,6 +2329,8 @@ public class PlayerActivity extends AppCompatActivity {
     }
 
     private void releasePlayer() {
+        cancelAutoNextCountdown();
+        handler.removeCallbacks(commitRemoteDigitsRunnable);
         if (player != null) {
             try {
                 player.stop();
@@ -2174,6 +2339,269 @@ public class PlayerActivity extends AppCompatActivity {
             }
             player = null;
         }
+        trackSelector = null;
+    }
+
+    private LoadControl buildAdaptiveLoadControl() {
+        boolean isLowRam = Build.VERSION.SDK_INT <= Build.VERSION_CODES.KITKAT;
+        try {
+            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT && am.isLowRamDevice()) {
+                isLowRam = true;
+            }
+        } catch (Throwable ignored) {
+        }
+        DefaultAllocator allocator = new DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE);
+        if (isLowRam) {
+            // Compact buffer profile for 1GB Android 4.4 KitKat TV boxes to prevent OOM & stutter
+            return new DefaultLoadControl.Builder()
+                    .setAllocator(allocator)
+                    .setBufferDurationsMs(10_000, 22_000, 2_000, 4_000)
+                    .setTargetBufferBytes(12 * 1024 * 1024)
+                    .setPrioritizeTimeOverSizeThresholds(false)
+                    .build();
+        }
+        return new DefaultLoadControl.Builder()
+                .setAllocator(allocator)
+                .setBufferDurationsMs(15_000, 45_000, 2_500, 5_000)
+                .build();
+    }
+
+    private void showPlaybackSpeedDialog() {
+        if (!isActivitySafe()) return;
+        final String[] labels = new String[SPEED_OPTIONS.length];
+        int checked = 1;
+        for (int i = 0; i < SPEED_OPTIONS.length; i++) {
+            labels[i] = String.format(Locale.US, "%.2gx", SPEED_OPTIONS[i])
+                    + (SPEED_OPTIONS[i] == 1.0f ? " (Bình thường)" : "");
+            if (Math.abs(SPEED_OPTIONS[i] - currentPlaybackSpeed) < 0.01f) {
+                checked = i;
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("⏩ Tốc độ phát video")
+                .setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        currentPlaybackSpeed = SPEED_OPTIONS[which];
+                        if (player != null) {
+                            player.setPlaybackSpeed(currentPlaybackSpeed);
+                        }
+                        if (btnPlaybackSpeed != null) {
+                            btnPlaybackSpeed.setText(String.format(Locale.US, "⏩ %.2gx", currentPlaybackSpeed));
+                        }
+                        Toast.makeText(PlayerActivity.this,
+                                "Tốc độ phát: " + String.format(Locale.US, "%.2gx", currentPlaybackSpeed),
+                                Toast.LENGTH_SHORT).show();
+                        dialog.dismiss();
+                    }
+                })
+                .setNegativeButton("Đóng", null)
+                .show();
+    }
+
+    private void updateAudioTracksButtonVisibility() {
+        if (btnAudioTracks == null || trackSelector == null) return;
+        MappingTrackSelector.MappedTrackInfo info = trackSelector.getCurrentMappedTrackInfo();
+        if (info == null) {
+            btnAudioTracks.setVisibility(View.GONE);
+            return;
+        }
+        int audioTracks = 0;
+        int textTracks = 0;
+        for (int i = 0; i < info.getRendererCount(); i++) {
+            int type = info.getRendererType(i);
+            TrackGroupArray groups = info.getTrackGroups(i);
+            if (type == C.TRACK_TYPE_AUDIO) {
+                audioTracks += groups.length;
+            } else if (type == C.TRACK_TYPE_TEXT) {
+                textTracks += groups.length;
+            }
+        }
+        btnAudioTracks.setVisibility((audioTracks > 1 || textTracks > 0) ? View.VISIBLE : View.GONE);
+    }
+
+    private void showAudioSubtitleTrackDialog() {
+        if (!isActivitySafe() || trackSelector == null || player == null) return;
+        final MappingTrackSelector.MappedTrackInfo info = trackSelector.getCurrentMappedTrackInfo();
+        if (info == null) {
+            Toast.makeText(this, "Luồng này không có thêm kênh âm thanh hoặc phụ đề", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final List<String> labels = new ArrayList<>();
+        final List<int[]> actions = new ArrayList<>(); // [rendererIdx, groupIdx, trackIdx, trackType]
+
+        for (int r = 0; r < info.getRendererCount(); r++) {
+            int type = info.getRendererType(r);
+            if (type != C.TRACK_TYPE_AUDIO && type != C.TRACK_TYPE_TEXT) continue;
+            TrackGroupArray groups = info.getTrackGroups(r);
+            for (int g = 0; g < groups.length; g++) {
+                TrackGroup tg = groups.get(g);
+                for (int t = 0; t < tg.length; t++) {
+                    Format fmt = tg.getFormat(t);
+                    String name = (fmt.label != null && !fmt.label.trim().isEmpty())
+                            ? fmt.label.trim()
+                            : (fmt.language != null && !fmt.language.trim().isEmpty()
+                            ? fmt.language.toUpperCase(Locale.US)
+                            : ("Kênh #" + (g + 1)));
+                    String prefix = type == C.TRACK_TYPE_AUDIO ? "🔊 Âm thanh: " : "💬 Phụ đề: ";
+                    labels.add(prefix + name);
+                    actions.add(new int[]{r, g, t, type});
+                }
+            }
+        }
+        if (labels.isEmpty()) {
+            Toast.makeText(this, "Luồng này chỉ có 1 kênh âm thanh mặc định", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        labels.add("🚫 Tắt phụ đề");
+        actions.add(new int[]{-1, -1, -1, C.TRACK_TYPE_TEXT});
+
+        new AlertDialog.Builder(this)
+                .setTitle("🔊 Chọn kênh Âm thanh / Phụ đề")
+                .setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        if (trackSelector == null) return;
+                        int[] act = actions.get(which);
+                        DefaultTrackSelector.ParametersBuilder pb = trackSelector.buildUponParameters();
+                        if (act[0] < 0) {
+                            for (int r = 0; r < info.getRendererCount(); r++) {
+                                if (info.getRendererType(r) == C.TRACK_TYPE_TEXT) {
+                                    pb.setRendererDisabled(r, true);
+                                }
+                            }
+                            trackSelector.setParameters(pb);
+                            Toast.makeText(PlayerActivity.this, "Đã tắt phụ đề", Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        int rIdx = act[0];
+                        int gIdx = act[1];
+                        int tIdx = act[2];
+                        pb.setRendererDisabled(rIdx, false);
+                        pb.setSelectionOverride(rIdx, info.getTrackGroups(rIdx),
+                                new DefaultTrackSelector.SelectionOverride(gIdx, tIdx));
+                        trackSelector.setParameters(pb);
+                        Toast.makeText(PlayerActivity.this, "Đã chọn: " + labels.get(which), Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Đóng", null)
+                .show();
+    }
+
+    private void setScreenLocked(boolean locked) {
+        isScreenLocked = locked;
+        if (locked) {
+            hideControls();
+            flashUnlockButton();
+            Toast.makeText(this, "Đã khóa cảm ứng màn hình", Toast.LENGTH_SHORT).show();
+        } else {
+            if (btnUnlockScreen != null) {
+                btnUnlockScreen.setVisibility(View.GONE);
+            }
+            showControls();
+            Toast.makeText(this, "Đã mở khóa màn hình", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void flashUnlockButton() {
+        if (btnUnlockScreen == null) return;
+        btnUnlockScreen.setVisibility(View.VISIBLE);
+        handler.removeCallbacks(hideUnlockButtonRunnable);
+        handler.postDelayed(hideUnlockButtonRunnable, 3000);
+    }
+
+    private final Runnable hideUnlockButtonRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (btnUnlockScreen != null) {
+                btnUnlockScreen.setVisibility(View.GONE);
+            }
+        }
+    };
+
+    private void startAutoNextCountdown() {
+        if (!isActivitySafe() || layoutAutoNext == null) {
+            playNextEpisode();
+            return;
+        }
+        cancelAutoNextCountdown();
+        autoNextRemainingSec = 5;
+        layoutAutoNext.setVisibility(View.VISIBLE);
+        if (btnAutoNextPlayNow != null) {
+            btnAutoNextPlayNow.requestFocus();
+        }
+        handler.post(autoNextTickRunnable);
+    }
+
+    private void cancelAutoNextCountdown() {
+        handler.removeCallbacks(autoNextTickRunnable);
+        if (layoutAutoNext != null) {
+            layoutAutoNext.setVisibility(View.GONE);
+        }
+    }
+
+    private void markCurrentEpisodeWatchedAsync() {
+        if (currentEpisodeMarkedWatched || slug == null || slug.trim().isEmpty()
+                || episodeSlug == null || episodeSlug.trim().isEmpty()) {
+            return;
+        }
+        currentEpisodeMarkedWatched = true;
+        final String mSlug = slug;
+        final String eSlug = episodeSlug;
+        if (dbExecutor != null && !dbExecutor.isShutdown()) {
+            dbExecutor.execute(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        CloudSyncManager.getInstance(PlayerActivity.this)
+                                .notifyEpisodeWatchedLocally(mSlug, eSlug);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        }
+    }
+
+    private void playPreviousEpisode() {
+        if (episodeList == null || episodeList.isEmpty()) return;
+        int cur = findCurrentEpisodeIndex();
+        if (cur > 0) {
+            playEpisodeAtIndex(cur - 1);
+        } else {
+            Toast.makeText(this, "Đang ở tập đầu tiên", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void showQuickPlayerMenuDialog() {
+        if (!isActivitySafe()) return;
+        final String[] items = {
+                "📑 Chọn tập phim",
+                "⏩ Tốc độ phát (" + String.format(Locale.US, "%.2gx", currentPlaybackSpeed) + ")",
+                "⏭️ Bỏ qua mở đầu (+85 giây)",
+                "🎙️ Đổi Server / Nguồn âm thanh",
+                "⚙️ Chọn chất lượng video",
+                "🔊 Kênh âm thanh / Phụ đề HLS",
+                "📐 Đổi tỷ lệ khung hình"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("🎛️ Menu Nhanh Trình Phát")
+                .setItems(items, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        if (which == 0) showEpisodePickerDialog();
+                        else if (which == 1) showPlaybackSpeedDialog();
+                        else if (which == 2) {
+                            seekRelative(SKIP_INTRO_MS);
+                            Toast.makeText(PlayerActivity.this, "+85 giây", Toast.LENGTH_SHORT).show();
+                        } else if (which == 3) showServerAudioDialog();
+                        else if (which == 4) showQualityDialog();
+                        else if (which == 5) showAudioSubtitleTrackDialog();
+                        else if (which == 6) toggleAspectRatio();
+                    }
+                })
+                .setNegativeButton("Đóng", null)
+                .show();
     }
 
     private String stringForTime(long timeMs) {
@@ -2201,8 +2629,47 @@ public class PlayerActivity extends AppCompatActivity {
             if (isErrorShowing) {
                 return super.dispatchKeyEvent(event);
             }
+            boolean isAutoNextShowing = layoutAutoNext != null && layoutAutoNext.getVisibility() == View.VISIBLE;
+            if (isAutoNextShowing) {
+                if (keyCode == KeyEvent.KEYCODE_BACK) {
+                    cancelAutoNextCountdown();
+                    return true;
+                }
+                return super.dispatchKeyEvent(event);
+            }
+
+            // TV Remote numeric keys 0-9: jump directly to episode number
+            if (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9
+                    && episodeList != null && episodeList.size() > 1) {
+                int digit = keyCode - KeyEvent.KEYCODE_0;
+                if (remoteDigitBuffer.length() < 4) {
+                    remoteDigitBuffer.append(digit);
+                    Toast.makeText(this, "Nhảy tới tập: " + remoteDigitBuffer.toString() + "...", Toast.LENGTH_SHORT).show();
+                    handler.removeCallbacks(commitRemoteDigitsRunnable);
+                    handler.postDelayed(commitRemoteDigitsRunnable, 1600);
+                }
+                return true;
+            }
 
             switch (keyCode) {
+                case KeyEvent.KEYCODE_CHANNEL_UP:
+                case KeyEvent.KEYCODE_MEDIA_NEXT:
+                    if (hasNextEpisode()) {
+                        playNextEpisode();
+                        return true;
+                    }
+                    break;
+
+                case KeyEvent.KEYCODE_CHANNEL_DOWN:
+                case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+                    playPreviousEpisode();
+                    return true;
+
+                case KeyEvent.KEYCODE_MENU:
+                case KeyEvent.KEYCODE_INFO:
+                    showQuickPlayerMenuDialog();
+                    return true;
+
                 case KeyEvent.KEYCODE_DPAD_CENTER:
                 case KeyEvent.KEYCODE_ENTER:
                 case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:

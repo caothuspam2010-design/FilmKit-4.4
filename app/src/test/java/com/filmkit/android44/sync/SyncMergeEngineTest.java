@@ -83,6 +83,23 @@ public class SyncMergeEngineTest {
         assertTrue(SyncMergeEngine.hasMeaningfulDifference(merged, restored));
     }
 
+    @Test
+    public void merge_unionsWatchedEpisodesAcrossDevices() {
+        long now = 1_700_000_000_000L;
+        SyncSnapshot tv = new SyncSnapshot();
+        tv.watchedEpisodes.put("yanhh3dyou_muc-than-ky", java.util.Arrays.asList("tap-1", "tap-2"));
+
+        SyncSnapshot phone = new SyncSnapshot();
+        phone.watchedEpisodes.put("yanhh3dyou_muc-than-ky", java.util.Arrays.asList("tap-2", "tap-3"));
+        phone.watchedEpisodes.put("phim_other", java.util.Collections.singletonList("tap-1"));
+
+        SyncSnapshot merged = SyncMergeEngine.merge(tv, phone, now);
+        assertEquals(2, merged.watchedEpisodes.size());
+        assertEquals(java.util.Arrays.asList("tap-1", "tap-2", "tap-3"),
+                merged.watchedEpisodes.get("yanhh3dyou_muc-than-ky"));
+        assertTrue(SyncMergeEngine.hasMeaningfulDifference(tv, merged));
+    }
+
     private static WatchHistoryItem makeHistory(String slug, String name, String epName, String epSlug,
                                                 long posMs, long durMs, long updatedAt) {
         WatchHistoryItem item = new WatchHistoryItem(slug, name, "https://img.example/p.jpg",

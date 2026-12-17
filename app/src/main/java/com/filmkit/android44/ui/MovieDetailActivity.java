@@ -1,15 +1,20 @@
 package com.filmkit.android44.ui;
 
+import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.os.Bundle;
+import android.text.InputType;
 import android.text.TextUtils;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.content.res.AppCompatResources;
 import androidx.recyclerview.widget.GridLayoutManager;
@@ -64,7 +69,7 @@ public class MovieDetailActivity extends AppCompatActivity {
     private ImageView ivBackdrop, ivPoster, btnBack, btnFavorite;
     private TextView tvMovieTitle, tvOriginTitle, tvQuality, tvLang, tvYear, tvTime, tvEpisodeStatus;
     private TextView tvSynopsis, tvGenres, tvCast, tvDirector, tvServerName;
-    private Button btnWatchNow;
+    private Button btnWatchNow, btnQuickJumpEpisode;
     private View layoutServerTabs;
     private RecyclerView rvServerTabs, rvEpisodes;
     private View layoutEpisodeRanges;
@@ -135,6 +140,7 @@ public class MovieDetailActivity extends AppCompatActivity {
         tvServerName = findViewById(R.id.tvServerName);
 
         btnWatchNow = findViewById(R.id.btnWatchNow);
+        btnQuickJumpEpisode = findViewById(R.id.btnQuickJumpEpisode);
         if (btnWatchNow != null) {
             try {
                 android.graphics.drawable.Drawable playIcon = AppCompatResources.getDrawable(this, R.drawable.ic_play);
@@ -177,9 +183,10 @@ public class MovieDetailActivity extends AppCompatActivity {
             rvEpisodeRanges.setAdapter(episodeRangeAdapter);
         }
 
-        // Episode Grid with 4 columns
+        // Adaptive Episode Grid (4 cols portrait phone, 7 cols TV / landscape)
         if (rvEpisodes != null) {
-            rvEpisodes.setLayoutManager(new GridLayoutManager(this, 4));
+            int epCols = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 7 : 4;
+            rvEpisodes.setLayoutManager(new GridLayoutManager(this, epCols));
             rvEpisodes.setNestedScrollingEnabled(false);
             episodeAdapter = new EpisodeAdapter(this, new EpisodeAdapter.OnEpisodeClickListener() {
                 @Override
@@ -231,6 +238,15 @@ public class MovieDetailActivity extends AppCompatActivity {
                 @Override
                 public void onClick(View v) {
                     startWatching();
+                }
+            });
+        }
+
+        if (btnQuickJumpEpisode != null) {
+            btnQuickJumpEpisode.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showQuickJumpEpisodeDialog();
                 }
             });
         }
@@ -512,6 +528,12 @@ public class MovieDetailActivity extends AppCompatActivity {
 
                 currentServerEpisodes = selectedServer.getServerData();
                 if (currentServerEpisodes == null) currentServerEpisodes = new ArrayList<>();
+                if (btnQuickJumpEpisode != null) {
+                    btnQuickJumpEpisode.setVisibility(currentServerEpisodes.size() > 10 ? View.VISIBLE : View.GONE);
+                }
+                if (episodeAdapter != null && dbHelper != null && slug != null) {
+                    episodeAdapter.setWatchedEpisodeSlugs(dbHelper.getWatchedEpisodeSlugs(slug));
+                }
 
                 // Check if series has many episodes (> CHUNK_SIZE = 50)
                 if (currentServerEpisodes.size() > CHUNK_SIZE) {
@@ -564,6 +586,53 @@ public class MovieDetailActivity extends AppCompatActivity {
         } catch (Throwable t) {
             t.printStackTrace();
         }
+    }
+
+    private void showQuickJumpEpisodeDialog() {
+        if (!isActivitySafe() || currentServerEpisodes == null || currentServerEpisodes.isEmpty()) {
+            return;
+        }
+        final EditText etNum = new EditText(this);
+        etNum.setInputType(InputType.TYPE_CLASS_NUMBER);
+        etNum.setSingleLine(true);
+        etNum.setHint("Nhập số tập (1 - " + currentServerEpisodes.size() + ")");
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        etNum.setPadding(pad, pad, pad, pad);
+
+        new AlertDialog.Builder(this)
+                .setTitle("🔢 Nhảy nhanh tới tập")
+                .setView(etNum)
+                .setPositiveButton("Phát ngay", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String raw = etNum.getText().toString().trim();
+                        if (raw.isEmpty()) return;
+                        try {
+                            int targetNum = Integer.parseInt(raw);
+                            EpisodeItem match = null;
+                            for (EpisodeItem ep : currentServerEpisodes) {
+                                int epNum = SourceUtils.extractEpisodeNumber(ep.getName(), ep.getSlug());
+                                if (epNum == targetNum) {
+                                    match = ep;
+                                    break;
+                                }
+                            }
+                            if (match == null && targetNum >= 1 && targetNum <= currentServerEpisodes.size()) {
+                                match = currentServerEpisodes.get(targetNum - 1);
+                            }
+                            if (match != null) {
+                                playEpisode(match, 0);
+                            } else {
+                                Toast.makeText(MovieDetailActivity.this,
+                                        "Không tìm thấy tập " + targetNum, Toast.LENGTH_SHORT).show();
+                            }
+                        } catch (NumberFormatException e) {
+                            Toast.makeText(MovieDetailActivity.this, "Số tập không hợp lệ", Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                })
+                .setNegativeButton("Đóng", null)
+                .show();
     }
 
     private void startWatching() {

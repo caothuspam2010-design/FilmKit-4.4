@@ -1,6 +1,7 @@
 package com.filmkit.android44.sync;
 
 import com.filmkit.android44.network.ApiClient;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -8,6 +9,9 @@ import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -22,8 +26,9 @@ import okhttp3.ResponseBody;
  * Pure HTTPS REST client for Firebase Authentication (Email/Password) and
  * Cloud Firestore per-user sync storage.
  *
- * Uses OkHttp + Conscrypt TLS 1.3/1.2 + FallbackDns so it works natively on
- * Android 4.4.2 KitKat TV Box without Google Play Services or native Firebase SDKs.
+ * Uses ApiClient.getStrictOkHttpClient() (Conscrypt TLS 1.3/1.2 + bundled official
+ * Root CAs + strict hostname verification + FallbackDns) so credentials and tokens
+ * are fully protected against MITM even on Android 4.4.2 KitKat TV Box.
  */
 public final class FirebaseSyncClient {
     public static final String PROJECT_ID = "filmkit-sync";
@@ -32,6 +37,9 @@ public final class FirebaseSyncClient {
 
     private static final String SIGN_UP_BASE = "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=";
     private static final String SIGN_IN_BASE = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=";
+    private static final String UPDATE_ACCOUNT_BASE = "https://identitytoolkit.googleapis.com/v1/accounts:update?key=";
+    private static final String SEND_OOB_BASE = "https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=";
+    private static final String DELETE_ACCOUNT_BASE = "https://identitytoolkit.googleapis.com/v1/accounts:delete?key=";
     private static final String REFRESH_TOKEN_BASE = "https://securetoken.googleapis.com/v1/token?key=";
     private static final String FIRESTORE_DOC_BASE =
             "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID + "/databases/(default)/documents";
@@ -63,6 +71,20 @@ public final class FirebaseSyncClient {
         }
     }
 
+    public static final class ProfileSummary {
+        public final String profileName;
+        public final long updatedAtMs;
+        public final int historyCount;
+        public final int favoriteCount;
+
+        public ProfileSummary(String profileName, long updatedAtMs, int historyCount, int favoriteCount) {
+            this.profileName = profileName != null ? profileName : "default";
+            this.updatedAtMs = updatedAtMs;
+            this.historyCount = historyCount;
+            this.favoriteCount = favoriteCount;
+        }
+    }
+
     public static final class AuthExpiredException extends IOException {
         public AuthExpiredException(String message) {
             super(message);
@@ -72,17 +94,13 @@ public final class FirebaseSyncClient {
     private final OkHttpClient client;
 
     public FirebaseSyncClient() {
-        this(ApiClient.getInstance().getOkHttpClient());
+        this(ApiClient.getInstance().getStrictOkHttpClient());
     }
 
     FirebaseSyncClient(OkHttpClient client) {
         this.client = client;
     }
 
-    /**
-     * Converts either a simple username (e.g. "nam123" -> "nam123@filmkit.app")
-     * or a real email address into a normalized lowercase email for Firebase Auth.
-     */
     public static String normalizeAccountToEmail(String rawAccount) {
         if (rawAccount == null) {
             throw new IllegalArgumentException("Vui lòng nhập tên tài khoản hoặc Email.");
@@ -105,10 +123,6 @@ public final class FirebaseSyncClient {
         return compact + VIRTUAL_EMAIL_DOMAIN;
     }
 
-    /**
-     * Converts a Firebase Auth email back into a clean display username
-     * (strips the internal @filmkit.app suffix when user signed up with a short username).
-     */
     public static String toDisplayUsername(String email) {
         if (email == null) return "";
         String trimmed = email.trim();
@@ -117,6 +131,10 @@ public final class FirebaseSyncClient {
             return trimmed.substring(0, trimmed.length() - VIRTUAL_EMAIL_DOMAIN.length());
         }
         return trimmed;
+    }
+
+    public static boolean isVirtualUsernameEmail(String email) {
+        return email != null && email.trim().toLowerCase(Locale.US).endsWith(VIRTUAL_EMAIL_DOMAIN);
     }
 
     public static boolean isTokenExpiringSoon(long expiresAtMs, long nowMs) {
@@ -135,6 +153,118 @@ public final class FirebaseSyncClient {
             throw new IllegalArgumentException("Vui lòng nhập mật khẩu.");
         }
         return executePasswordAuth(SIGN_IN_BASE + WEB_API_KEY, email, password);
+    }
+
+    public AuthSession changePassword(String idToken, String newPassword) throws IOException {
+        if (idToken == null || idToken.trim().isEmpty()) {
+            throw new AuthExpiredException("Phiên đăng nhập đã hết hạn.");
+        }
+        validatePasswordForSignUp(newPassword);
+
+        JsonObject payload = new JsonObject();
+        payload.addProperty("idToken", idToken.trim());
+        payload.addProperty("password", newPassword);
+        payload.addProperty("returnSecureToken", true);
+
+        Request req = new Request.Builder()
+                .url(UPDATE_ACCOUNT_BASE + WEB_API_KEY)
+                .post(RequestBody.create(JSON_MEDIA, payload.toString()))
+                .header("Accept", "application/json")
+                .build();
+
+        Response resp = client.newCall(req).execute();
+        try {
+            int code = resp.code();
+            String body = readBody(resp);
+            if (code == 400 || code == 401) {
+                String errCode = extractFirebaseErrorCode(body);
+                if (errCode.toUpperCase(Locale.US).contains("CREDENTIAL_TOO_OLD")
+                        || errCode.toUpperCase(Locale.US).contains("INVALID_ID_TOKEN")) {
+                    throw new AuthExpiredException("Vì lý do bảo mật, hãy đăng xuất rồi đăng nhập lại trước khi đổi mật khẩu.");
+                }
+                throw new IOException(mapFirebaseErrorMessage(errCode, "Không thể đổi mật khẩu (HTTP " + code + ")"));
+            }
+            if (code < 200 || code >= 300) {
+                throw new IOException("Không thể đổi mật khẩu (HTTP " + code + ")");
+            }
+            return parsePasswordAuthResponse(body, System.currentTimeMillis());
+        } finally {
+            resp.close();
+        }
+    }
+
+    public void sendPasswordResetEmail(String rawAccount) throws IOException {
+        String email = normalizeAccountToEmail(rawAccount);
+        if (isVirtualUsernameEmail(email)) {
+            throw new IllegalArgumentException(
+                    "Tính năng gửi Email khôi phục mật khẩu chỉ áp dụng cho tài khoản đăng ký bằng địa chỉ Email thật (VD: tenban@gmail.com).");
+        }
+        JsonObject payload = new JsonObject();
+        payload.addProperty("requestType", "PASSWORD_RESET");
+        payload.addProperty("email", email);
+
+        Request req = new Request.Builder()
+                .url(SEND_OOB_BASE + WEB_API_KEY)
+                .post(RequestBody.create(JSON_MEDIA, payload.toString()))
+                .header("Accept", "application/json")
+                .build();
+
+        Response resp = client.newCall(req).execute();
+        try {
+            int code = resp.code();
+            String body = readBody(resp);
+            if (code < 200 || code >= 300) {
+                String errCode = extractFirebaseErrorCode(body);
+                throw new IOException(mapFirebaseErrorMessage(errCode, "Không gửi được Email đặt lại mật khẩu (HTTP " + code + ")"));
+            }
+        } finally {
+            resp.close();
+        }
+    }
+
+    public void deleteAccount(String uid, String idToken) throws IOException {
+        if (uid == null || uid.trim().isEmpty() || idToken == null || idToken.trim().isEmpty()) {
+            throw new AuthExpiredException("Phiên đăng nhập đã hết hạn.");
+        }
+        // Best-effort cleanup of all Firestore profile backups before deleting auth account
+        try {
+            List<ProfileSummary> profiles = listProfiles(uid, idToken);
+            for (ProfileSummary p : profiles) {
+                try {
+                    deleteProfile(uid, idToken, p.profileName);
+                } catch (Exception ignored) {
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        JsonObject payload = new JsonObject();
+        payload.addProperty("idToken", idToken.trim());
+
+        Request req = new Request.Builder()
+                .url(DELETE_ACCOUNT_BASE + WEB_API_KEY)
+                .post(RequestBody.create(JSON_MEDIA, payload.toString()))
+                .header("Accept", "application/json")
+                .build();
+
+        Response resp = client.newCall(req).execute();
+        try {
+            int code = resp.code();
+            String body = readBody(resp);
+            if (code == 400 || code == 401) {
+                String errCode = extractFirebaseErrorCode(body);
+                if (errCode.toUpperCase(Locale.US).contains("CREDENTIAL_TOO_OLD")
+                        || errCode.toUpperCase(Locale.US).contains("INVALID_ID_TOKEN")) {
+                    throw new AuthExpiredException("Vì lý do bảo mật, hãy đăng xuất và đăng nhập lại trước khi xóa tài khoản.");
+                }
+                throw new IOException(mapFirebaseErrorMessage(errCode, "Không thể xóa tài khoản (HTTP " + code + ")"));
+            }
+            if (code < 200 || code >= 300) {
+                throw new IOException("Không thể xóa tài khoản (HTTP " + code + ")");
+            }
+        } finally {
+            resp.close();
+        }
     }
 
     public AuthSession refreshIdToken(String refreshToken, String existingEmail) throws IOException {
@@ -165,10 +295,66 @@ public final class FirebaseSyncClient {
         }
     }
 
-    /**
-     * Fetches the user's synced snapshot for the given profile from Firestore.
-     * Returns null if no backup document exists yet (HTTP 404).
-     */
+    public List<ProfileSummary> listProfiles(String uid, String idToken) throws IOException {
+        if (uid == null || uid.trim().isEmpty() || idToken == null || idToken.trim().isEmpty()) {
+            throw new AuthExpiredException("Chưa có phiên đăng nhập hợp lệ.");
+        }
+        String url = FIRESTORE_DOC_BASE + "/users/" + URLEncoder.encode(uid.trim(), "UTF-8") + "/profiles?pageSize=30";
+        Request req = new Request.Builder()
+                .url(url)
+                .get()
+                .header("Authorization", "Bearer " + idToken.trim())
+                .header("Accept", "application/json")
+                .build();
+
+        Response resp = client.newCall(req).execute();
+        try {
+            int code = resp.code();
+            String body = readBody(resp);
+            if (code == 401) {
+                throw new AuthExpiredException("Phiên đăng nhập hết hạn, đang tự làm mới...");
+            }
+            if (code == 404) {
+                return new ArrayList<>();
+            }
+            if (code < 200 || code >= 300) {
+                throw new IOException("Không tải được danh sách hồ sơ đám mây (HTTP " + code + ")");
+            }
+            return parseProfileListResponse(body);
+        } finally {
+            resp.close();
+        }
+    }
+
+    public void deleteProfile(String uid, String idToken, String profileName) throws IOException {
+        if (uid == null || uid.trim().isEmpty() || idToken == null || idToken.trim().isEmpty()) {
+            throw new AuthExpiredException("Chưa có phiên đăng nhập hợp lệ.");
+        }
+        String url = buildProfileDocUrl(uid.trim(), profileName);
+        Request req = new Request.Builder()
+                .url(url)
+                .delete()
+                .header("Authorization", "Bearer " + idToken.trim())
+                .header("Accept", "application/json")
+                .build();
+
+        Response resp = client.newCall(req).execute();
+        try {
+            int code = resp.code();
+            if (code == 404) {
+                return;
+            }
+            if (code == 401) {
+                throw new AuthExpiredException("Phiên đăng nhập hết hạn, đang tự làm mới...");
+            }
+            if (code < 200 || code >= 300) {
+                throw new IOException("Không thể xóa hồ sơ trên đám mây (HTTP " + code + ")");
+            }
+        } finally {
+            resp.close();
+        }
+    }
+
     public SyncSnapshot fetchBackup(String uid, String idToken, String profileName) throws IOException {
         if (uid == null || uid.trim().isEmpty() || idToken == null || idToken.trim().isEmpty()) {
             throw new AuthExpiredException("Chưa có phiên đăng nhập hợp lệ.");
@@ -203,9 +389,6 @@ public final class FirebaseSyncClient {
         }
     }
 
-    /**
-     * Saves (creates or updates) the user's merged snapshot to Firestore.
-     */
     public void saveBackup(String uid, String idToken, String username, String profileName,
                            SyncSnapshot snapshot, long nowMs) throws IOException {
         if (uid == null || uid.trim().isEmpty() || idToken == null || idToken.trim().isEmpty()) {
@@ -299,6 +482,60 @@ public final class FirebaseSyncClient {
         String email = existingEmail != null ? existingEmail.trim() : "";
         return new AuthSession(uid, email, toDisplayUsername(email), idToken, refreshToken,
                 nowMs + (expiresInSec * 1000L));
+    }
+
+    static List<ProfileSummary> parseProfileListResponse(String json) {
+        List<ProfileSummary> out = new ArrayList<>();
+        JsonObject root = parseJsonObject(json);
+        if (root == null || !root.has("documents") || !root.get("documents").isJsonArray()) {
+            return out;
+        }
+        JsonArray docs = root.getAsJsonArray("documents");
+        for (JsonElement el : docs) {
+            if (!el.isJsonObject()) continue;
+            JsonObject doc = el.getAsJsonObject();
+            String profileName = "";
+            long updatedAt = 0L;
+            int histCount = 0;
+            int favCount = 0;
+            if (doc.has("fields") && doc.get("fields").isJsonObject()) {
+                JsonObject fields = doc.getAsJsonObject("fields");
+                if (fields.has("profileName") && fields.get("profileName").isJsonObject()) {
+                    profileName = getString(fields.getAsJsonObject("profileName"), "stringValue");
+                }
+                if (fields.has("updatedAt") && fields.get("updatedAt").isJsonObject()) {
+                    updatedAt = parseLong(getString(fields.getAsJsonObject("updatedAt"), "integerValue"), 0L);
+                }
+                if (fields.has("payloadJson") && fields.get("payloadJson").isJsonObject()) {
+                    String payload = getString(fields.getAsJsonObject("payloadJson"), "stringValue");
+                    if (!payload.isEmpty()) {
+                        SyncSnapshot snap = SyncSnapshot.fromJson(payload);
+                        histCount = snap.history != null ? snap.history.size() : 0;
+                        favCount = snap.favorites != null ? snap.favorites.size() : 0;
+                    }
+                }
+            }
+            if (profileName.isEmpty()) {
+                String docName = getString(doc, "name");
+                int slash = docName.lastIndexOf('/');
+                if (slash >= 0 && slash + 1 < docName.length()) {
+                    profileName = docName.substring(slash + 1);
+                }
+            }
+            if (!profileName.isEmpty()) {
+                out.add(new ProfileSummary(SyncSnapshot.normalizeProfileName(profileName),
+                        updatedAt, histCount, favCount));
+            }
+        }
+        Collections.sort(out, new Comparator<ProfileSummary>() {
+            @Override
+            public int compare(ProfileSummary a, ProfileSummary b) {
+                if ("default".equals(a.profileName)) return -1;
+                if ("default".equals(b.profileName)) return 1;
+                return Long.compare(b.updatedAtMs, a.updatedAtMs);
+            }
+        });
+        return out;
     }
 
     static String buildFirestoreDocumentJson(String uid, String username, String profileName,
@@ -409,6 +646,9 @@ public final class FirebaseSyncClient {
         }
         if (upper.startsWith("OPERATION_NOT_ALLOWED")) {
             return "Chế độ đăng nhập bằng mật khẩu chưa được bật trên máy chủ.";
+        }
+        if (upper.startsWith("CREDENTIAL_TOO_OLD_LOGIN_AGAIN")) {
+            return "Vì lý do bảo mật, hãy đăng xuất và đăng nhập lại trước khi thực hiện thao tác này.";
         }
         if (upper.startsWith("TOKEN_EXPIRED")
                 || upper.startsWith("INVALID_REFRESH_TOKEN")

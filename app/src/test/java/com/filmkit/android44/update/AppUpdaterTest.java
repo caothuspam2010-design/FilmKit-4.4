@@ -55,4 +55,34 @@ public class AppUpdaterTest {
         assertFalse(AppUpdater.hasZipApkMagic("<!DOCTYPE html>".getBytes(), 15));
         assertFalse(AppUpdater.hasZipApkMagic(new byte[]{0x50, 0x4B}, 2));
     }
+
+    @Test
+    public void sha256Verification_parsesFieldAndRejectsTamperedFiles() throws Exception {
+        java.io.File tmp = java.io.File.createTempFile("filmkit_sha_test", ".bin");
+        try {
+            java.io.FileOutputStream fos = new java.io.FileOutputStream(tmp);
+            try {
+                fos.write("FilmKit-APK-Test".getBytes("UTF-8"));
+            } finally {
+                fos.close();
+            }
+            String digest = AppUpdater.computeFileSha256(tmp);
+            assertEquals(64, digest.length());
+            assertTrue(AppUpdater.verifySha256IfProvided(tmp, ""));
+            assertTrue(AppUpdater.verifySha256IfProvided(tmp, digest));
+            assertTrue(AppUpdater.verifySha256IfProvided(tmp, digest.toUpperCase()));
+            assertFalse(AppUpdater.verifySha256IfProvided(tmp, "0000000000000000000000000000000000000000000000000000000000000000"));
+            assertFalse(AppUpdater.verifySha256IfProvided(tmp, "short-bad-hex"));
+
+            String json = "{\"versionCode\":33,\"versionName\":\"2.2.0\","
+                    + "\"apkUrl\":\"https://github.com/caothuspam2010-design/FilmKit-4.4/releases/download/v2.2.0/FilmKit-v2.2.0-Android4.4.apk\","
+                    + "\"sha256\":\"" + digest + "\",\"changelog\":\"Test\"}";
+            AppUpdater.UpdateInfo parsed = AppUpdater.parseUpdateJson(json);
+            assertNotNull(parsed);
+            assertEquals(digest, parsed.sha256);
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+        }
+    }
 }
