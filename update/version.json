@@ -1,6 +1,6 @@
 {
-  "versionCode": 31,
-  "versionName": "2.0.0",
-  "apkUrl": "https://github.com/caothuspam2010-design/FilmKit-4.4/releases/download/v2.0.0/FilmKit-v2.0.0-Android4.4.apk",
-  "changelog": "- Nâng cấp lớn: Thêm chế độ Đăng nhập tài khoản & Sao lưu đám mây (GitHub Private Gist qua Conscrypt HTTPS) tự động đồng bộ lịch sử phim đang xem và phim yêu thích giữa nhiều TV/điện thoại mà không mất tiến độ\n- Hỗ trợ 3 cách đăng nhập thân thiện cả TV lẫn điện thoại: Ghép nối TV bằng điện thoại qua Wi-Fi (mã PIN 6 số, không cần gõ mật khẩu bằng remote), nhập Token 1 chạm trên điện thoại, và GitHub Device Flow mã 8 ký tự\n- Bộ gộp dữ liệu thông minh theo mốc thời gian (giữ nguyên dữ liệu cục bộ, không mất lịch sử khi đăng nhập/đăng xuất, hỗ trợ nhiều hồ sơ xem) và tự tìm đúng tập/server khi xem tiếp trên máy khác\n- Xác thực toàn bộ 8/8 nguồn phát HLS: bổ sung DNS dự phòng & Referer cho hlshd01.site (Trạm HH3D), s6.kkphimplayer6.com (TVHay), api.github.com và gist.githubusercontent.com"
+  "versionCode": 32,
+  "versionName": "2.1.0",
+  "apkUrl": "https://github.com/caothuspam2010-design/FilmKit-4.4/releases/download/v2.1.0/FilmKit-v2.1.0-Android4.4.apk",
+  "changelog": "- Nâng cấp đăng nhập siêu đơn giản: Chỉ cần gõ trực tiếp Tên tài khoản (hoặc Email) + Mật khẩu ngay trong app (hỗ trợ cả Đăng nhập & Đăng ký tài khoản mới), bỏ hoàn toàn bước tạo Token GitHub\n- Sao lưu & đồng bộ tự động lịch sử phim đang xem, tiến độ tập và phim yêu thích qua Firebase Auth + Cloud Firestore REST (chạy thuần HTTPS Conscrypt TLS 1.3/1.2, không cần Google Play Services, tương thích 100% Android 4.4 KitKat TV Box)\n- Giữ tính năng hỗ trợ gõ trên điện thoại qua Wi-Fi (mã PIN 6 số) khi dùng trên TV remote, tự làm mới phiên đăng nhập ngầm, hỗ trợ nhiều hồ sơ xem và giữ nguyên dữ liệu cục bộ khi đăng xuất"
 }

@@ -18,8 +18,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Coordinates login, logout, automatic debounced background sync, and manual sync
- * between local SQLite (DatabaseHelper) and the user's private GitHub Gist.
+ * Coordinates username/password registration, login, silent token refresh,
+ * logout, automatic debounced background sync, and manual sync between local
+ * SQLite (DatabaseHelper) and Cloud Firestore via pure HTTPS REST APIs.
  */
 public final class CloudSyncManager {
     private static final long MIN_AUTO_PULL_INTERVAL_MS = 60L * 1000L;
@@ -42,7 +43,7 @@ public final class CloudSyncManager {
     }
 
     public interface LoginCallback {
-        void onSuccess(GitHubSyncClient.AccountInfo account, SyncResult initialSync);
+        void onSuccess(FirebaseSyncClient.AuthSession session, SyncResult initialSync);
 
         void onError(String message);
     }
@@ -62,7 +63,7 @@ public final class CloudSyncManager {
     private final Context appContext;
     private final DatabaseHelper dbHelper;
     private final SyncPrefs prefs;
-    private final GitHubSyncClient githubClient;
+    private final FirebaseSyncClient firebaseClient;
     private final ExecutorService executor;
     private final Handler mainHandler;
     private final CopyOnWriteArrayList<SyncStateListener> listeners = new CopyOnWriteArrayList<>();
@@ -79,7 +80,7 @@ public final class CloudSyncManager {
         this.appContext = context.getApplicationContext();
         this.dbHelper = DatabaseHelper.getInstance(this.appContext);
         this.prefs = new SyncPrefs(this.appContext);
-        this.githubClient = new GitHubSyncClient();
+        this.firebaseClient = new FirebaseSyncClient();
         this.executor = Executors.newSingleThreadExecutor();
         this.mainHandler = new Handler(Looper.getMainLooper());
     }
@@ -93,10 +94,6 @@ public final class CloudSyncManager {
 
     public SyncPrefs getPrefs() {
         return prefs;
-    }
-
-    public GitHubSyncClient getGitHubClient() {
-        return githubClient;
     }
 
     public boolean isLoggedIn() {
@@ -194,28 +191,36 @@ public final class CloudSyncManager {
         }
     }
 
-    public void loginWithToken(final String rawToken, final String profileName, final LoginCallback callback) {
+    public void authenticateWithPassword(final String rawAccount, final String password,
+                                         final String profileName, final boolean registerNew,
+                                         final LoginCallback callback) {
         final String cleanProfile = SyncSnapshot.normalizeProfileName(profileName);
         executor.execute(new Runnable() {
             @Override
             public void run() {
                 try {
-                    final GitHubSyncClient.AccountInfo account = githubClient.verifyToken(rawToken);
-                    prefs.saveSession(rawToken, account.username, account.displayName, cleanProfile);
+                    final FirebaseSyncClient.AuthSession session = registerNew
+                            ? firebaseClient.signUp(rawAccount, password)
+                            : firebaseClient.signIn(rawAccount, password);
+                    prefs.saveSession(session, cleanProfile);
                     final SyncResult syncResult = executeSyncInternal(true);
                     notifyListeners();
                     if (callback != null) {
                         mainHandler.post(new Runnable() {
                             @Override
                             public void run() {
-                                callback.onSuccess(account, syncResult);
+                                callback.onSuccess(session, syncResult);
                             }
                         });
                     }
                 } catch (Exception e) {
-                    final String msg = safeErrorMessage(e, "Không thể đăng nhập tài khoản GitHub");
+                    final String fallback = registerNew
+                            ? "Không thể đăng ký tài khoản mới"
+                            : "Không thể đăng nhập tài khoản";
+                    final String msg = safeErrorMessage(e, fallback);
                     AppErrorLogger.logError(appContext, AppErrorLogger.CATEGORY_SOURCE,
-                            "Cloud Login Error", msg, "Profile: " + cleanProfile);
+                            registerNew ? "Cloud Register Error" : "Cloud Login Error",
+                            msg, "Profile: " + cleanProfile);
                     if (callback != null) {
                         mainHandler.post(new Runnable() {
                             @Override
@@ -327,25 +332,28 @@ public final class CloudSyncManager {
     }
 
     private SyncResult executeSyncInternal(boolean forceUpload) throws Exception {
-        String token = prefs.getAccessToken();
+        String uid = prefs.getUid();
         String username = prefs.getUsername();
         String profile = prefs.getProfileName();
-        String cachedGistId = prefs.getGistId();
 
-        if (token.isEmpty() || username.isEmpty()) {
+        if (uid.isEmpty() || username.isEmpty() || prefs.getRefreshToken().isEmpty()) {
             throw new IllegalStateException("Chưa có phiên đăng nhập hợp lệ");
         }
 
         long now = System.currentTimeMillis();
-        SyncSnapshot localSnapshot = buildLocalSnapshot(username, profile, now);
-        GitHubSyncClient.RemoteBackup remoteBackup = githubClient.fetchBackup(token, cachedGistId, profile);
+        String idToken = ensureFreshIdToken(now, false);
 
-        String activeGistId = (remoteBackup != null && remoteBackup.gistId != null) ? remoteBackup.gistId : "";
-        SyncSnapshot remoteSnapshot = remoteBackup != null ? remoteBackup.snapshot : null;
+        SyncSnapshot localSnapshot = buildLocalSnapshot(username, profile, now);
+        SyncSnapshot remoteSnapshot;
+        try {
+            remoteSnapshot = firebaseClient.fetchBackup(uid, idToken, profile);
+        } catch (FirebaseSyncClient.AuthExpiredException expired) {
+            idToken = ensureFreshIdToken(System.currentTimeMillis(), true);
+            remoteSnapshot = firebaseClient.fetchBackup(uid, idToken, profile);
+        }
 
         SyncSnapshot merged = SyncMergeEngine.merge(localSnapshot, remoteSnapshot, now);
 
-        // Apply merged data back to local SQLite & tombstones if anything changed locally
         if (SyncMergeEngine.hasMeaningfulDifference(localSnapshot, merged)) {
             dbHelper.replaceWithMergedSnapshot(merged);
             prefs.setDeletedHistoryMap(merged.deletedHistory);
@@ -353,19 +361,18 @@ public final class CloudSyncManager {
         }
 
         boolean needsUpload = forceUpload
-                || activeGistId.isEmpty()
                 || remoteSnapshot == null
                 || SyncMergeEngine.hasMeaningfulDifference(merged, remoteSnapshot);
 
         boolean uploaded = false;
         if (needsUpload) {
-            String savedGistId = githubClient.saveBackup(token, activeGistId, profile, merged);
-            if (savedGistId != null && !savedGistId.isEmpty()) {
-                prefs.setGistId(savedGistId);
+            try {
+                firebaseClient.saveBackup(uid, idToken, username, profile, merged, now);
+            } catch (FirebaseSyncClient.AuthExpiredException expired) {
+                idToken = ensureFreshIdToken(System.currentTimeMillis(), true);
+                firebaseClient.saveBackup(uid, idToken, username, profile, merged, now);
             }
             uploaded = true;
-        } else if (!activeGistId.isEmpty() && !activeGistId.equals(cachedGistId)) {
-            prefs.setGistId(activeGistId);
         }
 
         int histCount = merged.history != null ? merged.history.size() : 0;
@@ -373,6 +380,19 @@ public final class CloudSyncManager {
         String summary = "Đã đồng bộ • " + histCount + " phim đang xem • " + favCount + " yêu thích";
         prefs.saveSyncOutcome(now, summary, false);
         return new SyncResult(histCount, favCount, uploaded, now, summary);
+    }
+
+    private String ensureFreshIdToken(long nowMs, boolean forceRefresh) throws Exception {
+        String currentIdToken = prefs.getIdToken();
+        if (!forceRefresh
+                && !currentIdToken.isEmpty()
+                && !FirebaseSyncClient.isTokenExpiringSoon(prefs.getTokenExpiresAtMs(), nowMs)) {
+            return currentIdToken;
+        }
+        FirebaseSyncClient.AuthSession refreshed =
+                firebaseClient.refreshIdToken(prefs.getRefreshToken(), prefs.getEmail());
+        prefs.updateTokens(refreshed.idToken, refreshed.refreshToken, refreshed.expiresAtMs);
+        return refreshed.idToken;
     }
 
     private SyncSnapshot buildLocalSnapshot(String username, String profile, long now) {
@@ -407,8 +427,7 @@ public final class CloudSyncManager {
             return fallback;
         }
         String msg = t.getMessage().trim();
-        // Never leak GitHub tokens in any error display or log
-        msg = msg.replaceAll("(?i)(gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|Bearer\\s+\\S+)", "[REDACTED]");
+        msg = msg.replaceAll("(?i)(Bearer\\s+\\S+|key=[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)", "[REDACTED]");
         return msg;
     }
 }

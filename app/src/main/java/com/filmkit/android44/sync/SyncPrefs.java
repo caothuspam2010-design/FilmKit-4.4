@@ -11,17 +11,27 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Persists cloud sync login session, profile settings, and local deletion tombstones
+ * Persists Firebase cloud sync session, profile settings, and local deletion tombstones
  * without touching or resetting local SQLite watch history.
  */
 public final class SyncPrefs {
     private static final String PREF_NAME = "filmkit_sync_prefs";
-    private static final String KEY_TOKEN = "github_token";
-    private static final String KEY_USERNAME = "github_username";
-    private static final String KEY_DISPLAY_NAME = "github_display_name";
-    private static final String KEY_GIST_ID = "github_gist_id";
+
+    private static final String KEY_UID = "firebase_uid";
+    private static final String KEY_EMAIL = "firebase_email";
+    private static final String KEY_USERNAME = "firebase_username";
+    private static final String KEY_ID_TOKEN = "firebase_id_token";
+    private static final String KEY_REFRESH_TOKEN = "firebase_refresh_token";
+    private static final String KEY_TOKEN_EXPIRES_AT = "firebase_token_expires_at_ms";
+
+    // Legacy v2.0.0 keys cleaned up on logout/new login
+    private static final String LEGACY_KEY_TOKEN = "github_token";
+    private static final String LEGACY_KEY_USERNAME = "github_username";
+    private static final String LEGACY_KEY_DISPLAY_NAME = "github_display_name";
+    private static final String LEGACY_KEY_GIST_ID = "github_gist_id";
+    private static final String LEGACY_KEY_OAUTH_CLIENT_ID = "github_oauth_client_id";
+
     private static final String KEY_PROFILE_NAME = "sync_profile_name";
-    private static final String KEY_OAUTH_CLIENT_ID = "github_oauth_client_id";
     private static final String KEY_AUTO_SYNC = "auto_sync_enabled";
     private static final String KEY_LAST_SYNC_AT = "last_sync_at_ms";
     private static final String KEY_LAST_SYNC_STATUS = "last_sync_status";
@@ -39,12 +49,17 @@ public final class SyncPrefs {
     }
 
     public boolean isLoggedIn() {
-        return !getAccessToken().isEmpty() && !getUsername().isEmpty();
+        return !getUid().isEmpty() && !getRefreshToken().isEmpty() && !getUsername().isEmpty();
     }
 
-    public String getAccessToken() {
-        String t = prefs.getString(KEY_TOKEN, "");
-        return t != null ? t.trim() : "";
+    public String getUid() {
+        String s = prefs.getString(KEY_UID, "");
+        return s != null ? s.trim() : "";
+    }
+
+    public String getEmail() {
+        String s = prefs.getString(KEY_EMAIL, "");
+        return s != null ? s.trim() : "";
     }
 
     public String getUsername() {
@@ -52,21 +67,18 @@ public final class SyncPrefs {
         return u != null ? u.trim() : "";
     }
 
-    public String getDisplayName() {
-        String d = prefs.getString(KEY_DISPLAY_NAME, "");
-        if (d == null || d.trim().isEmpty()) {
-            return getUsername();
-        }
-        return d.trim();
+    public String getIdToken() {
+        String t = prefs.getString(KEY_ID_TOKEN, "");
+        return t != null ? t.trim() : "";
     }
 
-    public String getGistId() {
-        String id = prefs.getString(KEY_GIST_ID, "");
-        return id != null ? id.trim() : "";
+    public String getRefreshToken() {
+        String t = prefs.getString(KEY_REFRESH_TOKEN, "");
+        return t != null ? t.trim() : "";
     }
 
-    public void setGistId(String gistId) {
-        prefs.edit().putString(KEY_GIST_ID, gistId != null ? gistId.trim() : "").apply();
+    public long getTokenExpiresAtMs() {
+        return prefs.getLong(KEY_TOKEN_EXPIRES_AT, 0L);
     }
 
     public String getProfileName() {
@@ -75,15 +87,6 @@ public final class SyncPrefs {
 
     public void setProfileName(String profileName) {
         prefs.edit().putString(KEY_PROFILE_NAME, SyncSnapshot.normalizeProfileName(profileName)).apply();
-    }
-
-    public String getOAuthClientId() {
-        String id = prefs.getString(KEY_OAUTH_CLIENT_ID, "");
-        return id != null ? id.trim() : "";
-    }
-
-    public void setOAuthClientId(String clientId) {
-        prefs.edit().putString(KEY_OAUTH_CLIENT_ID, clientId != null ? clientId.trim() : "").apply();
     }
 
     public boolean isAutoSyncEnabled() {
@@ -119,27 +122,49 @@ public final class SyncPrefs {
                 .apply();
     }
 
-    public void saveSession(String token, String username, String displayName, String profileName) {
+    public void saveSession(FirebaseSyncClient.AuthSession session, String profileName) {
+        if (session == null) return;
         String normProfile = SyncSnapshot.normalizeProfileName(profileName);
-        String prevUser = getUsername();
-        SharedPreferences.Editor editor = prefs.edit()
-                .putString(KEY_TOKEN, token != null ? token.trim() : "")
-                .putString(KEY_USERNAME, username != null ? username.trim() : "")
-                .putString(KEY_DISPLAY_NAME, displayName != null ? displayName.trim() : "")
+        prefs.edit()
+                .putString(KEY_UID, session.uid)
+                .putString(KEY_EMAIL, session.email)
+                .putString(KEY_USERNAME, session.username)
+                .putString(KEY_ID_TOKEN, session.idToken)
+                .putString(KEY_REFRESH_TOKEN, session.refreshToken)
+                .putLong(KEY_TOKEN_EXPIRES_AT, session.expiresAtMs)
                 .putString(KEY_PROFILE_NAME, normProfile)
-                .putBoolean(KEY_DIRTY, true);
-        if (!prevUser.equalsIgnoreCase(username != null ? username.trim() : "")) {
-            editor.putString(KEY_GIST_ID, "");
+                .putBoolean(KEY_DIRTY, true)
+                .remove(LEGACY_KEY_TOKEN)
+                .remove(LEGACY_KEY_USERNAME)
+                .remove(LEGACY_KEY_DISPLAY_NAME)
+                .remove(LEGACY_KEY_GIST_ID)
+                .remove(LEGACY_KEY_OAUTH_CLIENT_ID)
+                .apply();
+    }
+
+    public void updateTokens(String idToken, String refreshToken, long expiresAtMs) {
+        SharedPreferences.Editor editor = prefs.edit()
+                .putString(KEY_ID_TOKEN, idToken != null ? idToken.trim() : "")
+                .putLong(KEY_TOKEN_EXPIRES_AT, expiresAtMs);
+        if (refreshToken != null && !refreshToken.trim().isEmpty()) {
+            editor.putString(KEY_REFRESH_TOKEN, refreshToken.trim());
         }
         editor.apply();
     }
 
     public void clearSession() {
         prefs.edit()
-                .remove(KEY_TOKEN)
+                .remove(KEY_UID)
+                .remove(KEY_EMAIL)
                 .remove(KEY_USERNAME)
-                .remove(KEY_DISPLAY_NAME)
-                .remove(KEY_GIST_ID)
+                .remove(KEY_ID_TOKEN)
+                .remove(KEY_REFRESH_TOKEN)
+                .remove(KEY_TOKEN_EXPIRES_AT)
+                .remove(LEGACY_KEY_TOKEN)
+                .remove(LEGACY_KEY_USERNAME)
+                .remove(LEGACY_KEY_DISPLAY_NAME)
+                .remove(LEGACY_KEY_GIST_ID)
+                .remove(LEGACY_KEY_OAUTH_CLIENT_ID)
                 .remove(KEY_LAST_SYNC_AT)
                 .remove(KEY_LAST_SYNC_STATUS)
                 .putBoolean(KEY_DIRTY, false)

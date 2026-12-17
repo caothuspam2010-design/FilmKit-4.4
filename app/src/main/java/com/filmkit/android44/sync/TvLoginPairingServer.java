@@ -21,9 +21,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Ephemeral local Wi-Fi HTTP pairing server for Android TV Box (KitKat API 19+).
- * Lets the user open a clean mobile page from their phone on the same Wi-Fi,
- * enter a 6-digit PIN displayed on the TV, and submit their GitHub Gist token
- * without typing 40+ characters on a TV remote.
+ * Lets the user open a simple mobile page on the same Wi-Fi, enter the 6-digit PIN
+ * displayed on the TV, and type their FilmKit Username/Email + Password comfortably
+ * from their phone instead of using a TV remote.
  */
 public final class TvLoginPairingServer {
     public static final int PREFERRED_PORT = 8765;
@@ -32,7 +32,7 @@ public final class TvLoginPairingServer {
     private static final int MAX_PIN_ATTEMPTS = 5;
 
     public interface PairingListener {
-        void onCredentialsReceived(String token, String profileName);
+        void onCredentialsReceived(String account, String password, String profileName, boolean registerNew);
     }
 
     private final PairingListener listener;
@@ -204,8 +204,11 @@ public final class TvLoginPairingServer {
             }
             Map<String, String> params = parseFormUrlEncoded(bodyPart);
             String submittedPin = params.get("pin") != null ? params.get("pin").trim() : "";
-            String submittedToken = params.get("token") != null ? params.get("token").trim() : "";
+            String submittedAccount = params.get("account") != null ? params.get("account").trim() : "";
+            String submittedPassword = params.get("password") != null ? params.get("password") : "";
             String submittedProfile = params.get("profile") != null ? params.get("profile").trim() : "default";
+            String submittedMode = params.get("mode") != null ? params.get("mode").trim() : "login";
+            boolean registerNew = "register".equalsIgnoreCase(submittedMode);
 
             if (!pin.equals(submittedPin)) {
                 int left = Math.max(0, MAX_PIN_ATTEMPTS - failedAttempts.incrementAndGet());
@@ -213,16 +216,25 @@ public final class TvLoginPairingServer {
                         buildStatusPage("Mã PIN 6 số không đúng (còn " + left + " lần thử). Hãy kiểm tra lại mã hiển thị trên màn hình TV.", false));
                 return;
             }
-            if (submittedToken.isEmpty()) {
+            if (submittedAccount.isEmpty() || submittedPassword.isEmpty()) {
                 writeHtml(out, 400, "Bad Request",
-                        buildStatusPage("Bạn chưa dán mã GitHub Token. Hãy quay lại và dán Token có quyền gist.", false));
+                        buildStatusPage("Vui lòng nhập đầy đủ Tên tài khoản và Mật khẩu.", false));
+                return;
+            }
+            if (registerNew && submittedPassword.length() < 6) {
+                writeHtml(out, 400, "Bad Request",
+                        buildStatusPage("Mật khẩu đăng ký mới cần dài ít nhất 6 ký tự.", false));
                 return;
             }
 
             writeHtml(out, 200, "OK",
-                    buildStatusPage("Đã gửi thông tin đăng nhập tới TV! Vui lòng xem trạng thái đăng nhập & đồng bộ trên màn hình TV.", true));
+                    buildStatusPage("Đã gửi thông tin tới TV! Vui lòng xem kết quả đăng nhập & đồng bộ trên màn hình TV.", true));
             if (listener != null) {
-                listener.onCredentialsReceived(submittedToken, SyncSnapshot.normalizeProfileName(submittedProfile));
+                listener.onCredentialsReceived(
+                        submittedAccount,
+                        submittedPassword,
+                        SyncSnapshot.normalizeProfileName(submittedProfile),
+                        registerNew);
             }
             return;
         }
@@ -317,26 +329,30 @@ public final class TvLoginPairingServer {
                 + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
                 + "<title>FilmKit 4.4 - Đăng nhập TV</title>"
                 + "<style>body{font-family:sans-serif;background:#0F1015;color:#fff;margin:0;padding:18px;}"
-                + ".card{max-width:460px;margin:0 auto;background:#1A1C24;border-radius:12px;padding:18px;border:1px solid #2A2E3D;}"
+                + ".card{max-width:440px;margin:0 auto;background:#1A1C24;border-radius:12px;padding:18px;border:1px solid #2A2E3D;}"
                 + "h2{margin:0 0 8px;color:#E50914;}p{color:#CCC;font-size:14px;line-height:1.5;}"
-                + "label{display:block;margin-top:14px;font-weight:bold;font-size:13px;}"
-                + "input{width:100%;box-sizing:border-box;margin-top:6px;padding:11px;border-radius:8px;border:1px solid #3A3F52;background:#0F1015;color:#fff;font-size:15px;}"
-                + ".btn{display:block;width:100%;box-sizing:border-box;text-align:center;margin-top:16px;padding:12px;border-radius:8px;border:0;font-weight:bold;font-size:15px;cursor:pointer;text-decoration:none;}"
-                + ".btn-red{background:#E50914;color:#fff;}.btn-sec{background:#2979FF;color:#fff;}"
+                + "label{display:block;margin-top:13px;font-weight:bold;font-size:13px;}"
+                + "input,select{width:100%;box-sizing:border-box;margin-top:6px;padding:11px;border-radius:8px;border:1px solid #3A3F52;background:#0F1015;color:#fff;font-size:15px;}"
+                + ".btn{display:block;width:100%;box-sizing:border-box;text-align:center;margin-top:18px;padding:12px;border-radius:8px;border:0;font-weight:bold;font-size:15px;cursor:pointer;background:#E50914;color:#fff;}"
                 + ".hint{font-size:12px;color:#9E9E9E;margin-top:6px;}</style></head><body>"
                 + "<div class=\"card\"><h2>FilmKit 4.4 • Đăng nhập TV</h2>"
-                + "<p>Đồng bộ tự động phim đang xem &amp; yêu thích giữa TV và điện thoại qua <b>GitHub Private Gist</b> (miễn phí, bảo mật riêng tư).</p>"
-                + "<a class=\"btn btn-sec\" href=\"" + GitHubSyncClient.CREATE_TOKEN_URL + "\" target=\"_blank\" rel=\"noopener\">"
-                + "1. Mở GitHub tạo Token (đã tick sẵn quyền gist)</a>"
-                + "<div class=\"hint\">Trên trang GitHub, bấm <b>Generate token</b> ở cuối trang rồi copy mã bắt đầu bằng <code>ghp_...</code></div>"
+                + "<p>Gõ <b>Tài khoản + Mật khẩu</b> ngay tại đây để TV tự đăng nhập và đồng bộ lịch sử phim đang xem trên mọi thiết bị.</p>"
                 + "<form method=\"POST\" action=\"/pair\">"
-                + "<label>2. Mã PIN 6 số đang hiển thị trên TV</label>"
+                + "<label>1. Mã PIN 6 số đang hiển thị trên TV</label>"
                 + "<input name=\"pin\" type=\"tel\" inputmode=\"numeric\" maxlength=\"6\" placeholder=\"VD: 482913\" required>"
-                + "<label>3. Dán mã GitHub Token (chỉ cần quyền gist)</label>"
-                + "<input name=\"token\" type=\"password\" placeholder=\"ghp_...\" required>"
+                + "<label>2. Chế độ</label>"
+                + "<select name=\"mode\">"
+                + "<option value=\"login\">Đăng nhập tài khoản đã có</option>"
+                + "<option value=\"register\">Đăng ký tài khoản mới</option>"
+                + "</select>"
+                + "<label>3. Tên tài khoản (hoặc Email)</label>"
+                + "<input name=\"account\" type=\"text\" autocomplete=\"username\" placeholder=\"VD: nam123 hoặc email@gmail.com\" required>"
+                + "<label>4. Mật khẩu (tối thiểu 6 ký tự)</label>"
+                + "<input name=\"password\" type=\"password\" autocomplete=\"current-password\" placeholder=\"Nhập mật khẩu...\" required>"
                 + "<label>Tên hồ sơ xem (tùy chọn)</label>"
                 + "<input name=\"profile\" type=\"text\" value=\"default\" placeholder=\"default\">"
-                + "<button class=\"btn btn-red\" type=\"submit\">Kết nối &amp; Đăng nhập TV</button>"
+                + "<div class=\"hint\">Mặc định để <b>default</b> để đồng bộ chung giữa TV và điện thoại.</div>"
+                + "<button class=\"btn\" type=\"submit\">Gửi tới TV &amp; Đồng bộ ngay</button>"
                 + "</form></div></body></html>";
     }
 
@@ -350,7 +366,7 @@ public final class TvLoginPairingServer {
                 + "h2{color:" + color + ";}p{color:#DDD;line-height:1.5;}a{color:#2979FF;}</style></head><body>"
                 + "<div class=\"card\"><h2>" + (success ? "Thành công" : "Chưa hoàn tất") + "</h2>"
                 + "<p>" + message + "</p>"
-                + (success ? "" : "<p><a href=\"/\">← Quay lại trang nhập mã</a></p>")
+                + (success ? "" : "<p><a href=\"/\">← Quay lại nhập lại</a></p>")
                 + "</div></body></html>";
     }
 }

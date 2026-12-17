@@ -23,3 +23,6 @@ PlayerActivity_source.txt
 ui_util_source.txt
 New Text Document.txt
 check_all_in_one.bat
+firebase-debug.log
+firestore-debug.log
+ui-debug.log

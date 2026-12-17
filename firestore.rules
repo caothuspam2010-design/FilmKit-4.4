@@ -1,0 +1,173 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Firebase Project: filmkit-sync (FilmKit 4.4 Android 4.4 KitKat Cloud Sync)
+// Authentication: Firebase Auth (Email/Password) via HTTPS REST API.
+// Architecture: Single-tenant per-user sync storage. No parent /users/{userId}
+// document is created or read; the client reads/writes profile backup documents
+// directly in 1 Firestore REST call. All other paths (including /users/{userId})
+// are explicitly denied. No public reads, no cross-user access, no RBAC roles.
+//
+// Collection: /users/{userId}/profiles/{profileId}
+// Document ID ({profileId}): normalized profile slug matching ^[a-z0-9_-]{1,32}$
+//   (e.g. "default", "tv-phong-khach", "kids_1").
+// Fields (strict schema - all 6 fields required, no extra fields allowed):
+//   - uid: string (required, immutable, 1..128 chars) - must equal request.auth.uid and {userId}
+//   - username: string (required, 1..64 chars, non-blank) - user account/display identifier
+//   - profileName: string (required, immutable, 1..32 chars, matches ^[a-z0-9_-]{1,32}$) - must equal {profileId}
+//   - schemaVersion: int (required, must equal 1) - sync payload schema version
+//   - updatedAt: int (required, > 0 and <= 253402300799999) - client sync epoch timestamp in milliseconds
+//   - payloadJson: string (required, 2..500000 chars) - serialized JSON watch-history, favorites, and tombstones snapshot
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated Firebase Auth user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the target userId path namespace
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the authenticated user owns the existing document via its uid field
+    function isDocOwner() {
+      return isAuthenticated() &&
+        resource != null &&
+        'uid' in resource.data &&
+        resource.data.uid == request.auth.uid;
+    }
+
+    // Verify uid is present and matches the authenticated caller on create
+    function uidUnchanged() {
+      return 'uid' in request.resource.data &&
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure uid field is present and cannot be modified on update
+    function uidNotModified() {
+      return 'uid' in request.resource.data &&
+        resource != null &&
+        'uid' in resource.data &&
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate that the incoming document contains ONLY the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that the incoming document contains ALL required fields
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Ensure immutable fields have not been added, removed, or changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate string type and bounded length (prevents Resource Exhaustion / DoS)
+    function validStringLength(value, minLen, maxLen) {
+      return value is string &&
+        value.size() >= minLen &&
+        value.size() <= maxLen;
+    }
+
+    // Validate normalized profile identifier format (1..32 lowercase ASCII, digits, _, -)
+    function isValidProfileId(profileId) {
+      return validStringLength(profileId, 1, 32) &&
+        profileId.matches('^[a-z0-9_-]{1,32}$');
+    }
+
+    // ===============================================================
+    // Domain Validators (enforced in BOTH create and update)
+    // ===============================================================
+
+    function isValidProfileBackup(data, userId, profileId) {
+      let exactFields = [
+        'uid',
+        'username',
+        'profileName',
+        'schemaVersion',
+        'updatedAt',
+        'payloadJson'
+      ];
+      return data is map &&
+        hasOnlyAllowedFields(exactFields) &&
+        hasRequiredFields(exactFields) &&
+        // Owner identity binding (cryptographically tied to auth token and path)
+        validStringLength(data.uid, 1, 128) &&
+        data.uid == request.auth.uid &&
+        data.uid == userId &&
+        // Account display/login name (1..64 non-blank characters)
+        validStringLength(data.username, 1, 64) &&
+        data.username.trim().size() >= 1 &&
+        // Profile slug must match normalized format and document ID
+        isValidProfileId(data.profileName) &&
+        data.profileName == profileId &&
+        // Schema version locked strictly to integer 1
+        data.schemaVersion is int &&
+        data.schemaVersion == 1 &&
+        // Positive epoch-ms integer bounded below year 9999 to prevent int64 overflow
+        // (no tight request.time window so drifted Android 4.4 TV box clocks still sync)
+        data.updatedAt is int &&
+        data.updatedAt > 0 &&
+        data.updatedAt <= 253402300799999 &&
+        // Serialized JSON snapshot bounded to 2..500000 characters
+        validStringLength(data.payloadJson, 2, 500000);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      // Parent /users/{userId} document is unused by FilmKit 4.4; deny all access
+      // to prevent arbitrary writes or PII storage outside profile backups.
+      allow read, write: if false;
+
+      match /profiles/{profileId} {
+        // Owner-only read: validate profileId format on single-doc get; allow list
+        // across the owner's own profiles subcollection (Firestore rules are not filters).
+        allow get: if isOwner(userId) && isValidProfileId(profileId);
+        allow list: if isOwner(userId);
+
+        // Owner-only create with strict schema, identity, and size validation
+        allow create: if isOwner(userId) &&
+          isValidProfileId(profileId) &&
+          uidUnchanged() &&
+          isValidProfileBackup(request.resource.data, userId, profileId);
+
+        // Owner-only update enforcing full validator (blocks Update Bypass) + immutability
+        allow update: if isOwner(userId) &&
+          isValidProfileId(profileId) &&
+          isDocOwner() &&
+          uidNotModified() &&
+          areImmutableFieldsUnchanged(['uid', 'profileName']) &&
+          isValidProfileBackup(request.resource.data, userId, profileId);
+
+        // Owner-only delete (permits idempotent delete on non-existent doc in own namespace)
+        allow delete: if isOwner(userId) &&
+          isValidProfileId(profileId) &&
+          (resource == null || isDocOwner());
+      }
+    }
+
+    // Default deny for all other collections and nested subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -2,8 +2,6 @@ package com.filmkit.android44.ui;
 
 import android.app.Activity;
 import android.content.DialogInterface;
-import android.content.Intent;
-import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
@@ -13,6 +11,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -21,16 +20,14 @@ import androidx.core.content.ContextCompat;
 
 import com.filmkit.android44.R;
 import com.filmkit.android44.sync.CloudSyncManager;
-import com.filmkit.android44.sync.GitHubSyncClient;
+import com.filmkit.android44.sync.FirebaseSyncClient;
 import com.filmkit.android44.sync.SyncPrefs;
 import com.filmkit.android44.sync.SyncSnapshot;
 import com.filmkit.android44.sync.TvLoginPairingServer;
 
-import java.util.concurrent.atomic.AtomicBoolean;
-
 /**
- * TV-remote and mobile friendly dialogs for Cloud Account Login, TV Wi-Fi 6-digit PIN Pairing,
- * GitHub Device Flow, Profile Switching, and Manual/Auto Cloud Sync.
+ * Simple TV-remote & mobile friendly dialogs for Username + Password Cloud Login/Registration,
+ * optional TV Wi-Fi 6-digit PIN Pairing (type from phone), Profile Switching, and Cloud Sync.
  */
 public final class AccountSyncDialogHelper {
     private final Activity activity;
@@ -38,7 +35,6 @@ public final class AccountSyncDialogHelper {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private TvLoginPairingServer activePairingServer;
     private AlertDialog activeDialog;
-    private final AtomicBoolean deviceFlowCancelled = new AtomicBoolean(false);
 
     public AccountSyncDialogHelper(Activity activity, CloudSyncManager syncManager) {
         this.activity = activity;
@@ -50,14 +46,14 @@ public final class AccountSyncDialogHelper {
         if (syncManager.isLoggedIn()) {
             showSignedInAccountDialog();
         } else {
-            showLoginMethodsDialog();
+            showPasswordLoginDialog("", "");
         }
     }
 
     public void triggerManualSync() {
         if (!isActivitySafe()) return;
         if (!syncManager.isLoggedIn()) {
-            showLoginMethodsDialog();
+            showPasswordLoginDialog("", "");
             return;
         }
         Toast.makeText(activity, "Đang đồng bộ lịch sử phim lên đám mây...", Toast.LENGTH_SHORT).show();
@@ -77,37 +73,156 @@ public final class AccountSyncDialogHelper {
     }
 
     public void destroy() {
-        deviceFlowCancelled.set(true);
         stopPairingServer();
         dismissActiveDialog();
     }
 
-    private void showLoginMethodsDialog() {
+    private void showPasswordLoginDialog(final String prefillAccount, final String prefillProfile) {
         if (!isActivitySafe()) return;
         dismissActiveDialog();
 
-        final String[] methods = {
-                "📱 Đăng nhập TV bằng điện thoại (Wi-Fi • Mã 6 số)",
-                "🔑 Nhập GitHub Token trực tiếp (Nhanh trên điện thoại)",
-                "🌐 Đăng nhập bằng Mã thiết bị 8 ký tự (GitHub Device Flow)"
-        };
+        int pad = dp(16);
+        ScrollView scroll = new ScrollView(activity);
+        LinearLayout container = new LinearLayout(activity);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(pad, pad / 2, pad, pad / 2);
+        scroll.addView(container);
 
-        activeDialog = new AlertDialog.Builder(activity)
-                .setTitle("Đăng nhập Sao lưu & Đồng bộ")
-                .setItems(methods, new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        if (which == 0) {
-                            showTvWifiPairingDialog();
-                        } else if (which == 1) {
-                            showDirectTokenLoginDialog();
-                        } else if (which == 2) {
-                            showGitHubDeviceFlowSetupDialog();
-                        }
-                    }
-                })
+        TextView tvIntro = new TextView(activity);
+        tvIntro.setText("Nhập Tài khoản + Mật khẩu ngay tại đây để tự động sao lưu & đồng bộ phim đang xem trên nhiều TV/điện thoại (chưa có thì bấm Đăng ký mới):");
+        tvIntro.setTextColor(ContextCompat.getColor(activity, R.color.text_light_gray));
+        tvIntro.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        container.addView(tvIntro);
+
+        TextView tvAccountLabel = new TextView(activity);
+        tvAccountLabel.setText("Tên tài khoản (hoặc Email):");
+        tvAccountLabel.setTextColor(ContextCompat.getColor(activity, R.color.text_gray));
+        tvAccountLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        tvAccountLabel.setPadding(0, dp(10), 0, 0);
+        container.addView(tvAccountLabel);
+
+        final EditText etAccount = new EditText(activity);
+        etAccount.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        etAccount.setSingleLine(true);
+        etAccount.setHint("VD: nam123 hoặc email@gmail.com");
+        if (prefillAccount != null && !prefillAccount.isEmpty()) {
+            etAccount.setText(prefillAccount);
+        }
+        container.addView(etAccount);
+
+        TextView tvPasswordLabel = new TextView(activity);
+        tvPasswordLabel.setText("Mật khẩu (tối thiểu 6 ký tự):");
+        tvPasswordLabel.setTextColor(ContextCompat.getColor(activity, R.color.text_gray));
+        tvPasswordLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        tvPasswordLabel.setPadding(0, dp(8), 0, 0);
+        container.addView(tvPasswordLabel);
+
+        final EditText etPassword = new EditText(activity);
+        etPassword.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        etPassword.setSingleLine(true);
+        etPassword.setHint("Nhập mật khẩu...");
+        container.addView(etPassword);
+
+        TextView tvProfileLabel = new TextView(activity);
+        tvProfileLabel.setText("Hồ sơ xem (để mặc định 'default' để đồng bộ chung mọi máy):");
+        tvProfileLabel.setTextColor(ContextCompat.getColor(activity, R.color.text_gray));
+        tvProfileLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        tvProfileLabel.setPadding(0, dp(8), 0, 0);
+        container.addView(tvProfileLabel);
+
+        final EditText etProfile = new EditText(activity);
+        etProfile.setInputType(InputType.TYPE_CLASS_TEXT);
+        etProfile.setSingleLine(true);
+        String defaultProfile = (prefillProfile != null && !prefillProfile.trim().isEmpty())
+                ? prefillProfile.trim()
+                : syncManager.getPrefs().getProfileName();
+        etProfile.setText(defaultProfile);
+        etProfile.setHint("default");
+        container.addView(etProfile);
+
+        Button btnWifiHelper = new Button(activity);
+        btnWifiHelper.setText("📱 Nhập bằng điện thoại cho dễ (Wi-Fi TV)");
+        btnWifiHelper.setAllCaps(false);
+        btnWifiHelper.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        btnWifiHelper.setTextColor(ContextCompat.getColor(activity, R.color.text_white));
+        btnWifiHelper.setBackgroundResource(R.drawable.bg_button_secondary);
+        LinearLayout.LayoutParams btnParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(38));
+        btnParams.topMargin = dp(12);
+        btnWifiHelper.setLayoutParams(btnParams);
+        btnWifiHelper.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showTvWifiPairingDialog();
+            }
+        });
+        container.addView(btnWifiHelper);
+
+        final AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setTitle("👤 Đăng nhập / Đăng ký Sao lưu")
+                .setView(scroll)
+                .setPositiveButton("Đăng nhập", null)
+                .setNeutralButton("Đăng ký mới", null)
                 .setNegativeButton("Đóng", null)
-                .show();
+                .create();
+
+        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override
+            public void onShow(DialogInterface d) {
+                Button btnLogin = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+                if (btnLogin != null) {
+                    btnLogin.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            submitAuthForm(dialog, etAccount, etPassword, etProfile, false);
+                        }
+                    });
+                }
+                Button btnRegister = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+                if (btnRegister != null) {
+                    btnRegister.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            submitAuthForm(dialog, etAccount, etPassword, etProfile, true);
+                        }
+                    });
+                }
+                if (etAccount.getText().length() == 0) {
+                    etAccount.requestFocus();
+                } else {
+                    etPassword.requestFocus();
+                }
+            }
+        });
+        activeDialog = dialog;
+        dialog.show();
+    }
+
+    private void submitAuthForm(AlertDialog dialog, EditText etAccount, EditText etPassword,
+                                EditText etProfile, boolean registerNew) {
+        String account = etAccount.getText().toString().trim();
+        String password = etPassword.getText().toString();
+        String profile = etProfile.getText().toString().trim();
+
+        try {
+            FirebaseSyncClient.normalizeAccountToEmail(account);
+        } catch (IllegalArgumentException e) {
+            etAccount.setError(e.getMessage());
+            etAccount.requestFocus();
+            return;
+        }
+        if (password.isEmpty()) {
+            etPassword.setError("Vui lòng nhập mật khẩu");
+            etPassword.requestFocus();
+            return;
+        }
+        if (registerNew && password.length() < 6) {
+            etPassword.setError("Mật khẩu cần tối thiểu 6 ký tự");
+            etPassword.requestFocus();
+            return;
+        }
+        dialog.dismiss();
+        performPasswordAuth(account, password, profile, registerNew);
     }
 
     private void showTvWifiPairingDialog() {
@@ -117,14 +232,15 @@ public final class AccountSyncDialogHelper {
 
         final TvLoginPairingServer server = new TvLoginPairingServer(new TvLoginPairingServer.PairingListener() {
             @Override
-            public void onCredentialsReceived(final String token, final String profileName) {
+            public void onCredentialsReceived(final String account, final String password,
+                                              final String profileName, final boolean registerNew) {
                 mainHandler.post(new Runnable() {
                     @Override
                     public void run() {
                         stopPairingServer();
                         dismissActiveDialog();
                         if (!isActivitySafe()) return;
-                        performTokenLogin(token, profileName);
+                        performPasswordAuth(account, password, profileName, registerNew);
                     }
                 });
             }
@@ -135,8 +251,8 @@ public final class AccountSyncDialogHelper {
             pairingUrl = server.start();
             activePairingServer = server;
         } catch (Exception e) {
-            Toast.makeText(activity, "Không mở được máy chủ ghép nối Wi-Fi: " + e.getMessage(), Toast.LENGTH_LONG).show();
-            showDirectTokenLoginDialog();
+            Toast.makeText(activity, "Không mở được máy chủ Wi-Fi: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            showPasswordLoginDialog("", "");
             return;
         }
 
@@ -146,7 +262,7 @@ public final class AccountSyncDialogHelper {
         container.setPadding(pad, pad / 2, pad, pad / 2);
 
         TextView tvStep1 = new TextView(activity);
-        tvStep1.setText("1. Dùng điện thoại (cùng Wi-Fi với TV) mở trình duyệt và truy cập:");
+        tvStep1.setText("1. Dùng điện thoại (cùng Wi-Fi với TV) mở trình duyệt và gõ địa chỉ:");
         tvStep1.setTextColor(ContextCompat.getColor(activity, R.color.text_light_gray));
         tvStep1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         container.addView(tvStep1);
@@ -160,7 +276,7 @@ public final class AccountSyncDialogHelper {
         container.addView(tvUrl);
 
         TextView tvStep2 = new TextView(activity);
-        tvStep2.setText("2. Nhập Mã PIN 6 số này trên điện thoại rồi bấm Kết nối:");
+        tvStep2.setText("2. Nhập Mã PIN 6 số này cùng Tài khoản & Mật khẩu trên điện thoại:");
         tvStep2.setTextColor(ContextCompat.getColor(activity, R.color.text_light_gray));
         tvStep2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         container.addView(tvStep2);
@@ -174,20 +290,19 @@ public final class AccountSyncDialogHelper {
         container.addView(tvPin);
 
         TextView tvNote = new TextView(activity);
-        tvNote.setText("Trên trang web điện thoại có sẵn nút mở GitHub tạo Token quyền 'gist'. "
-                + "Sau khi gửi, TV sẽ tự đăng nhập & đồng bộ lịch sử phim đang xem.");
+        tvNote.setText("Sau khi bấm Gửi trên điện thoại, TV sẽ tự động đăng nhập (hoặc đăng ký mới) và đồng bộ lịch sử phim đang xem.");
         tvNote.setTextColor(ContextCompat.getColor(activity, R.color.text_gray));
         tvNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         container.addView(tvNote);
 
         AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle("📱 Ghép nối TV bằng điện thoại")
+                .setTitle("📱 Đăng nhập TV bằng điện thoại")
                 .setView(container)
-                .setNeutralButton("Nhập Token trực tiếp", new DialogInterface.OnClickListener() {
+                .setNeutralButton("Gõ trực tiếp trên TV", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int which) {
                         stopPairingServer();
-                        showDirectTokenLoginDialog();
+                        showPasswordLoginDialog("", "");
                     }
                 })
                 .setNegativeButton("Đóng", new DialogInterface.OnClickListener() {
@@ -205,283 +320,6 @@ public final class AccountSyncDialogHelper {
         });
         activeDialog = dialog;
         dialog.show();
-    }
-
-    private void showDirectTokenLoginDialog() {
-        if (!isActivitySafe()) return;
-        dismissActiveDialog();
-
-        int pad = dp(16);
-        LinearLayout container = new LinearLayout(activity);
-        container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(pad, pad / 2, pad, pad / 2);
-
-        TextView tvIntro = new TextView(activity);
-        tvIntro.setText("Sao lưu miễn phí vào GitHub Private Gist (chỉ cần quyền 'gist'). "
-                + "Đăng nhập cùng 1 Token trên TV và điện thoại để đồng bộ phim đang xem:");
-        tvIntro.setTextColor(ContextCompat.getColor(activity, R.color.text_light_gray));
-        tvIntro.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        container.addView(tvIntro);
-
-        final EditText etToken = new EditText(activity);
-        etToken.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        etToken.setSingleLine(true);
-        etToken.setHint("Dán GitHub Token (ghp_... hoặc github_pat_...)");
-        container.addView(etToken);
-
-        TextView tvProfileLabel = new TextView(activity);
-        tvProfileLabel.setText("Tên hồ sơ xem (để trống = default, dùng để tách lịch sử TV/cá nhân):");
-        tvProfileLabel.setTextColor(ContextCompat.getColor(activity, R.color.text_gray));
-        tvProfileLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        tvProfileLabel.setPadding(0, dp(8), 0, 0);
-        container.addView(tvProfileLabel);
-
-        final EditText etProfile = new EditText(activity);
-        etProfile.setInputType(InputType.TYPE_CLASS_TEXT);
-        etProfile.setSingleLine(true);
-        etProfile.setText(syncManager.getPrefs().getProfileName());
-        etProfile.setHint("default");
-        container.addView(etProfile);
-
-        final AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle("🔑 Đăng nhập GitHub Cloud Sync")
-                .setView(container)
-                .setPositiveButton("Đăng nhập & Đồng bộ", null)
-                .setNeutralButton("Mở GitHub tạo Token", new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface d, int which) {
-                        openExternalUrl(GitHubSyncClient.CREATE_TOKEN_URL);
-                    }
-                })
-                .setNegativeButton("Hủy", null)
-                .create();
-
-        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override
-            public void onShow(DialogInterface d) {
-                Button btnLogin = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-                if (btnLogin != null) {
-                    btnLogin.setOnClickListener(new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            String token = etToken.getText().toString().trim();
-                            String profile = etProfile.getText().toString().trim();
-                            if (token.isEmpty()) {
-                                etToken.setError("Vui lòng dán mã GitHub Token");
-                                etToken.requestFocus();
-                                return;
-                            }
-                            dialog.dismiss();
-                            performTokenLogin(token, profile);
-                        }
-                    });
-                }
-                etToken.requestFocus();
-            }
-        });
-        activeDialog = dialog;
-        dialog.show();
-    }
-
-    private void showGitHubDeviceFlowSetupDialog() {
-        if (!isActivitySafe()) return;
-        dismissActiveDialog();
-
-        final SyncPrefs prefs = syncManager.getPrefs();
-        int pad = dp(16);
-        LinearLayout container = new LinearLayout(activity);
-        container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(pad, pad / 2, pad, pad / 2);
-
-        TextView tvHint = new TextView(activity);
-        tvHint.setText("Dùng để đăng nhập TV từ xa qua github.com/login/device (nhập mã 8 ký tự).\n"
-                + "Nhập Client ID của GitHub OAuth App (bật Enable Device Flow):");
-        tvHint.setTextColor(ContextCompat.getColor(activity, R.color.text_light_gray));
-        tvHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        container.addView(tvHint);
-
-        final EditText etClientId = new EditText(activity);
-        etClientId.setInputType(InputType.TYPE_CLASS_TEXT);
-        etClientId.setSingleLine(true);
-        etClientId.setText(prefs.getOAuthClientId());
-        etClientId.setHint("VD: Ov23liXXXXXXXXXXXXXX");
-        container.addView(etClientId);
-
-        final AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle("🌐 GitHub Device Flow (Mã 8 ký tự)")
-                .setView(container)
-                .setPositiveButton("Lấy mã đăng nhập", null)
-                .setNeutralButton("Ghép nối Wi-Fi (Không cần Client ID)", new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface d, int which) {
-                        showTvWifiPairingDialog();
-                    }
-                })
-                .setNegativeButton("Đóng", null)
-                .create();
-
-        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override
-            public void onShow(DialogInterface d) {
-                Button btnGo = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-                if (btnGo != null) {
-                    btnGo.setOnClickListener(new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            String clientId = etClientId.getText().toString().trim();
-                            if (clientId.isEmpty()) {
-                                etClientId.setError("Vui lòng nhập GitHub OAuth Client ID");
-                                etClientId.requestFocus();
-                                return;
-                            }
-                            prefs.setOAuthClientId(clientId);
-                            dialog.dismiss();
-                            startGitHubDeviceFlow(clientId);
-                        }
-                    });
-                }
-            }
-        });
-        activeDialog = dialog;
-        dialog.show();
-    }
-
-    private void startGitHubDeviceFlow(final String clientId) {
-        if (!isActivitySafe()) return;
-        deviceFlowCancelled.set(false);
-        Toast.makeText(activity, "Đang xin mã đăng nhập từ GitHub...", Toast.LENGTH_SHORT).show();
-
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    final GitHubSyncClient.DeviceCodeResponse codeResp =
-                            syncManager.getGitHubClient().requestDeviceCode(clientId);
-                    mainHandler.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (!isActivitySafe() || deviceFlowCancelled.get()) return;
-                            showDeviceCodeWaitingDialog(clientId, codeResp);
-                        }
-                    });
-                } catch (final Exception e) {
-                    mainHandler.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (!isActivitySafe()) return;
-                            Toast.makeText(activity, "Lỗi Device Flow: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                        }
-                    });
-                }
-            }
-        }, "FilmKit-DeviceCode").start();
-    }
-
-    private void showDeviceCodeWaitingDialog(final String clientId,
-                                             final GitHubSyncClient.DeviceCodeResponse codeResp) {
-        if (!isActivitySafe()) return;
-        dismissActiveDialog();
-
-        int pad = dp(18);
-        LinearLayout container = new LinearLayout(activity);
-        container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(pad, pad / 2, pad, pad / 2);
-
-        TextView tvInfo = new TextView(activity);
-        tvInfo.setText("Mở điện thoại hoặc máy tính vào:\n" + codeResp.verificationUri + "\nvà nhập mã xác nhận:");
-        tvInfo.setTextColor(ContextCompat.getColor(activity, R.color.text_light_gray));
-        tvInfo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        container.addView(tvInfo);
-
-        TextView tvCode = new TextView(activity);
-        tvCode.setText(codeResp.userCode);
-        tvCode.setTextColor(ContextCompat.getColor(activity, R.color.badge_episode));
-        tvCode.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
-        tvCode.setGravity(Gravity.CENTER);
-        tvCode.setPadding(0, dp(10), 0, dp(10));
-        container.addView(tvCode);
-
-        final TextView tvState = new TextView(activity);
-        tvState.setText("Đang chờ bạn bấm Authorize trên GitHub...");
-        tvState.setTextColor(ContextCompat.getColor(activity, R.color.text_gray));
-        tvState.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        container.addView(tvState);
-
-        AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle("🌐 Xác nhận đăng nhập GitHub")
-                .setView(container)
-                .setNeutralButton("Mở trang xác nhận", new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface d, int which) {
-                        openExternalUrl(codeResp.verificationUri);
-                    }
-                })
-                .setNegativeButton("Hủy", new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface d, int which) {
-                        deviceFlowCancelled.set(true);
-                    }
-                })
-                .create();
-        dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
-            @Override
-            public void onDismiss(DialogInterface d) {
-                deviceFlowCancelled.set(true);
-            }
-        });
-        activeDialog = dialog;
-        dialog.show();
-
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                long deadline = System.currentTimeMillis() + (codeResp.expiresInSec * 1000L);
-                int intervalSec = Math.max(5, codeResp.intervalSec);
-                while (!deviceFlowCancelled.get() && System.currentTimeMillis() < deadline) {
-                    try {
-                        Thread.sleep(intervalSec * 1000L);
-                    } catch (InterruptedException ignored) {
-                        return;
-                    }
-                    if (deviceFlowCancelled.get()) return;
-                    try {
-                        final GitHubSyncClient.DevicePollResult poll =
-                                syncManager.getGitHubClient().pollDeviceToken(clientId, codeResp.deviceCode);
-                        if (poll.accessToken != null && !poll.accessToken.isEmpty()) {
-                            deviceFlowCancelled.set(true);
-                            mainHandler.post(new Runnable() {
-                                @Override
-                                public void run() {
-                                    dismissActiveDialog();
-                                    if (isActivitySafe()) {
-                                        performTokenLogin(poll.accessToken, syncManager.getPrefs().getProfileName());
-                                    }
-                                }
-                            });
-                            return;
-                        }
-                        if ("slow_down".equalsIgnoreCase(poll.errorCode)) {
-                            intervalSec = Math.max(intervalSec + 5, poll.nextIntervalSec);
-                        } else if (!"authorization_pending".equalsIgnoreCase(poll.errorCode)
-                                && !poll.errorCode.isEmpty()) {
-                            final String err = poll.errorCode;
-                            deviceFlowCancelled.set(true);
-                            mainHandler.post(new Runnable() {
-                                @Override
-                                public void run() {
-                                    dismissActiveDialog();
-                                    if (isActivitySafe()) {
-                                        Toast.makeText(activity, "Đăng nhập GitHub bị hủy/hết hạn (" + err + ")", Toast.LENGTH_LONG).show();
-                                    }
-                                }
-                            });
-                            return;
-                        }
-                    } catch (Exception ignored) {
-                    }
-                }
-            }
-        }, "FilmKit-DevicePoll").start();
     }
 
     private void showSignedInAccountDialog() {
@@ -575,7 +413,7 @@ public final class AccountSyncDialogHelper {
                 .setPositiveButton("Lưu & Đồng bộ", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
-                        String nextProfile = SyncSnapshot.normalizeProfileName(etProfile.getText().toString());
+                        final String nextProfile = SyncSnapshot.normalizeProfileName(etProfile.getText().toString());
                         Toast.makeText(activity, "Đang đồng bộ hồ sơ '" + nextProfile + "'...", Toast.LENGTH_SHORT).show();
                         syncManager.switchProfileAndSync(nextProfile, new CloudSyncManager.SyncCallback() {
                             @Override
@@ -613,43 +451,40 @@ public final class AccountSyncDialogHelper {
                 .show();
     }
 
-    private void performTokenLogin(String token, String profileName) {
+    private void performPasswordAuth(final String account, String password,
+                                     final String profileName, final boolean registerNew) {
         if (!isActivitySafe()) return;
-        Toast.makeText(activity, "Đang xác thực tài khoản GitHub & gộp lịch sử phim...", Toast.LENGTH_LONG).show();
-        syncManager.loginWithToken(token, profileName, new CloudSyncManager.LoginCallback() {
-            @Override
-            public void onSuccess(GitHubSyncClient.AccountInfo account, CloudSyncManager.SyncResult initialSync) {
-                if (!isActivitySafe()) return;
-                Toast.makeText(activity,
-                        "Đã đăng nhập @" + account.username + " • " + initialSync.summary,
-                        Toast.LENGTH_LONG).show();
-            }
+        Toast.makeText(activity,
+                registerNew ? "Đang tạo tài khoản mới & sao lưu lịch sử phim..."
+                        : "Đang đăng nhập & đồng bộ lịch sử phim...",
+                Toast.LENGTH_LONG).show();
+        syncManager.authenticateWithPassword(account, password, profileName, registerNew,
+                new CloudSyncManager.LoginCallback() {
+                    @Override
+                    public void onSuccess(FirebaseSyncClient.AuthSession session, CloudSyncManager.SyncResult initialSync) {
+                        if (!isActivitySafe()) return;
+                        String action = registerNew ? "Đã đăng ký @" : "Đã đăng nhập @";
+                        Toast.makeText(activity,
+                                action + session.username + " • " + initialSync.summary,
+                                Toast.LENGTH_LONG).show();
+                    }
 
-            @Override
-            public void onError(String message) {
-                if (!isActivitySafe()) return;
-                new AlertDialog.Builder(activity)
-                        .setTitle("Đăng nhập chưa thành công")
-                        .setMessage(message)
-                        .setPositiveButton("Thử lại", new DialogInterface.OnClickListener() {
-                            @Override
-                            public void onClick(DialogInterface dialog, int which) {
-                                showLoginMethodsDialog();
-                            }
-                        })
-                        .setNegativeButton("Đóng", null)
-                        .show();
-            }
-        });
-    }
-
-    private void openExternalUrl(String url) {
-        try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-            activity.startActivity(intent);
-        } catch (Throwable t) {
-            Toast.makeText(activity, "Hãy mở trình duyệt tới: " + url, Toast.LENGTH_LONG).show();
-        }
+                    @Override
+                    public void onError(String message) {
+                        if (!isActivitySafe()) return;
+                        new AlertDialog.Builder(activity)
+                                .setTitle(registerNew ? "Đăng ký chưa thành công" : "Đăng nhập chưa thành công")
+                                .setMessage(message)
+                                .setPositiveButton("Thử lại", new DialogInterface.OnClickListener() {
+                                    @Override
+                                    public void onClick(DialogInterface dialog, int which) {
+                                        showPasswordLoginDialog(account, profileName);
+                                    }
+                                })
+                                .setNegativeButton("Đóng", null)
+                                .show();
+                    }
+                });
     }
 
     private void stopPairingServer() {

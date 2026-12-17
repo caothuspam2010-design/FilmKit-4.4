@@ -90,7 +90,10 @@ public class FallbackDnsTest {
                 "raw.githubusercontent.com",
                 "gist.githubusercontent.com",
                 "objects.githubusercontent.com",
-                "release-assets.githubusercontent.com"
+                "release-assets.githubusercontent.com",
+                "identitytoolkit.googleapis.com",
+                "securetoken.googleapis.com",
+                "firestore.googleapis.com"
         };
 
         for (String host : requiredHosts) {

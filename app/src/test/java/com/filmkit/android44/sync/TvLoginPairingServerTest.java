@@ -7,6 +7,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertEquals;
@@ -16,16 +17,20 @@ import static org.junit.Assert.assertTrue;
 public class TvLoginPairingServerTest {
 
     @Test
-    public void pairingServer_servesFormRejectsWrongPinAndDeliversCredentialsOnValidPin() throws Exception {
-        final AtomicReference<String> receivedToken = new AtomicReference<>();
+    public void pairingServer_servesFormRejectsWrongPinAndDeliversUsernamePasswordOnValidPin() throws Exception {
+        final AtomicReference<String> receivedAccount = new AtomicReference<>();
+        final AtomicReference<String> receivedPassword = new AtomicReference<>();
         final AtomicReference<String> receivedProfile = new AtomicReference<>();
+        final AtomicBoolean receivedRegister = new AtomicBoolean(false);
         final CountDownLatch latch = new CountDownLatch(1);
 
         TvLoginPairingServer server = new TvLoginPairingServer(new TvLoginPairingServer.PairingListener() {
             @Override
-            public void onCredentialsReceived(String token, String profileName) {
-                receivedToken.set(token);
+            public void onCredentialsReceived(String account, String password, String profileName, boolean registerNew) {
+                receivedAccount.set(account);
+                receivedPassword.set(password);
                 receivedProfile.set(profileName);
+                receivedRegister.set(registerNew);
                 latch.countDown();
             }
         }, "482913");
@@ -43,19 +48,27 @@ public class TvLoginPairingServerTest {
             getConn.disconnect();
 
             // 2. POST /pair with wrong PIN is rejected with HTTP 403
-            HttpURLConnection badConn = postPair(port, "pin=000000&token=ghp_wrong&profile=tv");
+            HttpURLConnection badConn = postPair(port, "pin=000000&mode=login&account=nam123&password=secret123&profile=tv");
             assertEquals(403, badConn.getResponseCode());
             badConn.disconnect();
-            assertNull(receivedToken.get());
+            assertNull(receivedAccount.get());
 
-            // 3. POST /pair with valid PIN succeeds and invokes callback
-            HttpURLConnection okConn = postPair(port, "pin=482913&token=ghp_valid_sample_123&profile=Phong-Khach");
+            // 3. POST /pair with short password in register mode is rejected with HTTP 400
+            HttpURLConnection shortPwdConn = postPair(port, "pin=482913&mode=register&account=nam123&password=123&profile=tv");
+            assertEquals(400, shortPwdConn.getResponseCode());
+            shortPwdConn.disconnect();
+            assertNull(receivedAccount.get());
+
+            // 4. POST /pair with valid PIN succeeds and invokes callback
+            HttpURLConnection okConn = postPair(port, "pin=482913&mode=register&account=nam123&password=matkhau123&profile=Phong-Khach");
             assertEquals(200, okConn.getResponseCode());
             okConn.disconnect();
 
             assertTrue("Pairing listener was not invoked", latch.await(3, TimeUnit.SECONDS));
-            assertEquals("ghp_valid_sample_123", receivedToken.get());
+            assertEquals("nam123", receivedAccount.get());
+            assertEquals("matkhau123", receivedPassword.get());
             assertEquals("phong-khach", receivedProfile.get());
+            assertTrue(receivedRegister.get());
         } finally {
             server.stop();
         }

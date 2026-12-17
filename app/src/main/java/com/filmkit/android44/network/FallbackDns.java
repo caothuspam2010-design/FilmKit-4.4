@@ -110,6 +110,10 @@ public class FallbackDns implements Dns {
         registerHost("gist.githubusercontent.com", new int[]{185, 199, 108, 133}, new int[]{185, 199, 109, 133}, new int[]{185, 199, 110, 133}, new int[]{185, 199, 111, 133});
         registerHost("objects.githubusercontent.com", new int[]{185, 199, 108, 133}, new int[]{185, 199, 109, 133}, new int[]{185, 199, 110, 133}, new int[]{185, 199, 111, 133});
         registerHost("release-assets.githubusercontent.com", new int[]{185, 199, 108, 133}, new int[]{185, 199, 109, 133}, new int[]{185, 199, 110, 133}, new int[]{185, 199, 111, 133});
+        // Firebase Auth & Firestore cloud sync hosts
+        registerHost("identitytoolkit.googleapis.com", new int[]{172, 217, 114, 4}, new int[]{172, 217, 115, 4}, new int[]{172, 217, 118, 4}, new int[]{172, 217, 113, 4});
+        registerHost("securetoken.googleapis.com", new int[]{172, 217, 114, 4}, new int[]{172, 217, 115, 4}, new int[]{172, 217, 118, 4}, new int[]{172, 217, 113, 4});
+        registerHost("firestore.googleapis.com", new int[]{74, 125, 200, 95});
     }
 
     private static void registerHost(String host, int[]... ips) {

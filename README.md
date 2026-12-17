@@ -1,14 +1,23 @@
-# FilmKit v2.0.0 - Ứng dụng xem phim Online cho Android 4.4 KitKat & Android TV Box
+# FilmKit v2.1.0 - Ứng dụng xem phim Online cho Android 4.4 KitKat & Android TV Box
 
-Ứng dụng xem phim trực tuyến được thiết kế và tối ưu hóa chuyên sâu dành riêng cho hệ điều hành **Android 4.4 KitKat (API level 19)** trở lên và các dòng Android TV Box thế hệ cũ, giữ lại **8 nguồn phát trực tiếp HLS ổn định đã xác thực**, hỗ trợ **đăng nhập & đồng bộ lịch sử phim đang xem trên nhiều thiết bị (GitHub Private Gist)**, và tích hợp **tự động kiểm tra, tải và cài đặt bản cập nhật từ GitHub** với thư viện **Conscrypt BoringSSL (TLS 1.3 / TLS 1.2 AEAD GCM)**.
+Ứng dụng xem phim trực tuyến được thiết kế và tối ưu hóa chuyên sâu dành riêng cho hệ điều hành **Android 4.4 KitKat (API level 19)** trở lên và các dòng Android TV Box thế hệ cũ, giữ lại **8 nguồn phát trực tiếp HLS ổn định đã xác thực**, hỗ trợ **đăng nhập & đăng ký trực tiếp bằng Tài khoản + Mật khẩu để đồng bộ lịch sử phim đang xem trên nhiều thiết bị (Firebase Cloud Sync)**, và tích hợp **tự động kiểm tra, tải và cài đặt bản cập nhật từ GitHub** với thư viện **Conscrypt BoringSSL (TLS 1.3 / TLS 1.2 AEAD GCM)**.
 
 ---
 
-## 📱 File APK mới nhất (v2.0.0)
+## 📱 File APK mới nhất (v2.1.0)
 * **GitHub Releases**: [https://github.com/caothuspam2010-design/FilmKit-4.4/releases/latest](https://github.com/caothuspam2010-design/FilmKit-4.4/releases/latest)
 * **Link cập nhật tự động (gắn sẵn trong app)**: `https://raw.githubusercontent.com/caothuspam2010-design/FilmKit-4.4/main/version.json`
-* **Tên file**: `FilmKit-v2.0.0-Android4.4.apk` (và bản sao `FilmKit-Android4.4.apk` tại thư mục gốc sau khi build)
-* **Phiên bản**: Version Code: `31` - Version Name: `2.0.0`
+* **Tên file**: `FilmKit-v2.1.0-Android4.4.apk` (và bản sao `FilmKit-Android4.4.apk` tại thư mục gốc sau khi build)
+* **Phiên bản**: Version Code: `32` - Version Name: `2.1.0`
+
+---
+
+## 🚀 Các nâng cấp mới trong phiên bản v2.1.0
+
+* **Đăng nhập & Đăng ký siêu đơn giản bằng Tài khoản + Mật khẩu ngay trong app (`FirebaseSyncClient`)**:
+  * Chỉ cần nhập **Tên tài khoản** (VD: `nam123`) hoặc **Email** + **Mật khẩu** (tối thiểu 6 ký tự) ngay trong hộp thoại Tài khoản — bỏ hoàn toàn thao tác tạo GitHub Token phức tạp.
+  * Sử dụng thuần **Firebase Auth + Cloud Firestore REST API** qua `OkHttp + Conscrypt TLS 1.3/1.2 + FallbackDns` (không cần Google Play Services — hoạt động mượt trên cả Android 4.4.2 TV Box cũ lẫn điện thoại Android đời mới), tự động làm mới `idToken` ngầm qua `refreshToken`, và bảo vệ từng tài khoản bằng `firestore.rules` riêng biệt.
+  * Giữ tiện ích **📱 Nhập bằng điện thoại cho dễ (Wi-Fi mã PIN 6 số)** cho Android TV Box khi không muốn bấm remote TV, cùng bộ gộp lịch sử thông minh (`SyncMergeEngine`) và hỗ trợ nhiều hồ sơ xem.
 
 ---
 
