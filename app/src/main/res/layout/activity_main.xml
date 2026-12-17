@@ -37,7 +37,7 @@
             android:paddingEnd="5dp"
             android:paddingTop="2dp"
             android:paddingBottom="2dp"
-            android:text="v1.9.2"
+            android:text="v2.0.0"
             android:textColor="@color/text_white"
             android:textSize="9sp"
             android:textStyle="bold" />
@@ -100,13 +100,25 @@
             android:id="@+id/btnTopLibrary"
             android:layout_width="36dp"
             android:layout_height="36dp"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="4dp"
             android:background="@drawable/bg_nav_focus"
             android:clickable="true"
             android:focusable="true"
             android:contentDescription="@string/nav_library"
             android:padding="6dp"
             app:srcCompat="@drawable/ic_favorite_border" />
+
+        <ImageView
+            android:id="@+id/btnTopAccount"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="4dp"
+            android:background="@drawable/bg_nav_focus"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="@string/nav_account"
+            android:padding="6dp"
+            app:srcCompat="@drawable/ic_account" />
     </LinearLayout>
 
     <!-- Main Container -->
@@ -642,6 +654,74 @@
             android:padding="12dp"
             android:visibility="gone">
 
+            <!-- Cloud Account & Multi-Device Sync Card -->
+            <LinearLayout
+                android:id="@+id/layoutCloudSyncCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:background="@drawable/bg_search_box"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="10dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tvSyncAccountTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="☁️ Chưa đăng nhập sao lưu"
+                        android:textColor="@color/text_white"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvSyncAccountStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="Đăng nhập để đồng bộ phim đang xem &amp; yêu thích giữa nhiều TV/điện thoại"
+                        android:textColor="@color/text_gray"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/btnSyncNow"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_button_secondary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="🔄 Đồng bộ"
+                    android:textColor="@color/text_white"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/btnAccountAction"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_button_primary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="👤 Đăng nhập"
+                    android:textColor="@color/text_white"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
             <!-- Switch buttons for Favs / History -->
             <LinearLayout
                 android:layout_width="match_parent"
@@ -754,7 +834,7 @@
                     android:id="@+id/tvAppInfoVersion"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="FilmKit v1.9.1 • Android 4.4 KitKat"
+                    android:text="FilmKit v2.0.0 • Android 4.4 KitKat"
                     android:textColor="@color/primary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -763,7 +843,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="8 nguồn HLS ổn định • Tự động cập nhật GitHub"
+                    android:text="8 nguồn HLS ổn định • Đồng bộ đa thiết bị • Cập nhật GitHub"
                     android:textColor="@color/text_gray"
                     android:textSize="11sp" />
 

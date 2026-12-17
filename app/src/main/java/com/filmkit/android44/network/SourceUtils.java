@@ -665,7 +665,8 @@ public final class SourceUtils {
                 if (slugLower.startsWith("hoathinh3d_")) return "https://hoathinh3d.ee/";
                 return slugLower.startsWith("hhkungfu_") ? "https://hhkungfu.ee/" : "https://yanhh3d.ee/";
             }
-            if (lower.contains("play.tramhh3d.biz") || lower.contains("hlsurl.") || lower.contains("hlshd02.")) {
+            if (lower.contains("play.tramhh3d.biz") || lower.contains("hlsurl.")
+                    || lower.contains("hlshd01.") || lower.contains("hlshd02.")) {
                 return "https://play.tramhh3d.biz/";
             }
             if (lower.contains("tramhh3d")) {

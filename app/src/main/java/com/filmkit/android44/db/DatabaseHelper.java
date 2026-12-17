@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 
 import com.filmkit.android44.model.MovieItem;
 import com.filmkit.android44.model.WatchHistoryItem;
+import com.filmkit.android44.sync.SyncSnapshot;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -104,6 +105,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     public synchronized void addFavorite(MovieItem item) {
+        addFavorite(item, System.currentTimeMillis());
+    }
+
+    public synchronized void addFavorite(MovieItem item, long createdAtMs) {
         if (item == null || item.getSlug() == null || item.getSlug().trim().isEmpty()) return;
         SQLiteDatabase db = this.getWritableDatabase();
         ContentValues cv = new ContentValues();
@@ -113,7 +118,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         cv.put(COL_FAV_POSTER_URL, item.getPosterUrl());
         cv.put(COL_FAV_YEAR, item.getYear());
         cv.put(COL_FAV_EPISODE_CURRENT, item.getEpisodeCurrent());
-        cv.put(COL_FAV_CREATED_AT, System.currentTimeMillis());
+        cv.put(COL_FAV_CREATED_AT, createdAtMs > 0 ? createdAtMs : System.currentTimeMillis());
 
         db.insertWithOnConflict(TABLE_FAVORITES, null, cv, SQLiteDatabase.CONFLICT_REPLACE);
     }
@@ -149,6 +154,33 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return list;
     }
 
+    public synchronized List<SyncSnapshot.FavoriteEntry> getAllFavoriteEntries() {
+        List<SyncSnapshot.FavoriteEntry> list = new ArrayList<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor cursor = db.query(TABLE_FAVORITES, null, null, null, null, null, COL_FAV_CREATED_AT + " DESC");
+        try {
+            if (cursor != null && cursor.moveToFirst()) {
+                do {
+                    SyncSnapshot.FavoriteEntry entry = new SyncSnapshot.FavoriteEntry(
+                            cursor.getString(cursor.getColumnIndexOrThrow(COL_FAV_SLUG)),
+                            cursor.getString(cursor.getColumnIndexOrThrow(COL_FAV_NAME)),
+                            cursor.getString(cursor.getColumnIndexOrThrow(COL_FAV_ORIGIN_NAME)),
+                            cursor.getString(cursor.getColumnIndexOrThrow(COL_FAV_POSTER_URL)),
+                            cursor.getInt(cursor.getColumnIndexOrThrow(COL_FAV_YEAR)),
+                            cursor.getString(cursor.getColumnIndexOrThrow(COL_FAV_EPISODE_CURRENT)),
+                            cursor.getLong(cursor.getColumnIndexOrThrow(COL_FAV_CREATED_AT))
+                    );
+                    list.add(entry);
+                } while (cursor.moveToNext());
+            }
+        } finally {
+            if (cursor != null) {
+                cursor.close();
+            }
+        }
+        return list;
+    }
+
     // HISTORY OPERATIONS
     public synchronized void saveHistory(WatchHistoryItem item) {
         if (item == null || item.getSlug() == null || item.getSlug().trim().isEmpty()) return;
@@ -162,7 +194,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         cv.put(COL_HIST_M3U8_URL, item.getM3u8Url());
         cv.put(COL_HIST_POSITION_MS, item.getPositionMs());
         cv.put(COL_HIST_DURATION_MS, item.getDurationMs());
-        cv.put(COL_HIST_UPDATED_AT, System.currentTimeMillis());
+        cv.put(COL_HIST_UPDATED_AT, item.getUpdatedAt() > 0 ? item.getUpdatedAt() : System.currentTimeMillis());
 
         db.insertWithOnConflict(TABLE_HISTORY, null, cv, SQLiteDatabase.CONFLICT_REPLACE);
     }
@@ -232,5 +264,57 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public synchronized void clearAllHistory() {
         SQLiteDatabase db = this.getWritableDatabase();
         db.delete(TABLE_HISTORY, null, null);
+    }
+
+    /**
+     * Atomically replaces local watch history and favorites with a merged cloud snapshot,
+     * preserving original updatedAt/createdAt timestamps for future multi-device merges.
+     */
+    public synchronized void replaceWithMergedSnapshot(SyncSnapshot merged) {
+        if (merged == null) return;
+        SQLiteDatabase db = this.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.delete(TABLE_HISTORY, null, null);
+            if (merged.history != null) {
+                for (WatchHistoryItem item : merged.history) {
+                    if (item == null || item.getSlug() == null || item.getSlug().trim().isEmpty()) {
+                        continue;
+                    }
+                    ContentValues cv = new ContentValues();
+                    cv.put(COL_HIST_SLUG, item.getSlug());
+                    cv.put(COL_HIST_MOVIE_NAME, item.getMovieName());
+                    cv.put(COL_HIST_POSTER_URL, item.getPosterUrl());
+                    cv.put(COL_HIST_EPISODE_NAME, item.getEpisodeName());
+                    cv.put(COL_HIST_EPISODE_SLUG, item.getEpisodeSlug());
+                    cv.put(COL_HIST_M3U8_URL, item.getM3u8Url());
+                    cv.put(COL_HIST_POSITION_MS, item.getPositionMs());
+                    cv.put(COL_HIST_DURATION_MS, item.getDurationMs());
+                    cv.put(COL_HIST_UPDATED_AT, item.getUpdatedAt() > 0 ? item.getUpdatedAt() : System.currentTimeMillis());
+                    db.insertWithOnConflict(TABLE_HISTORY, null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+                }
+            }
+
+            db.delete(TABLE_FAVORITES, null, null);
+            if (merged.favorites != null) {
+                for (SyncSnapshot.FavoriteEntry fav : merged.favorites) {
+                    if (fav == null || fav.slug == null || fav.slug.trim().isEmpty()) {
+                        continue;
+                    }
+                    ContentValues cv = new ContentValues();
+                    cv.put(COL_FAV_SLUG, fav.slug);
+                    cv.put(COL_FAV_NAME, fav.name);
+                    cv.put(COL_FAV_ORIGIN_NAME, fav.originName);
+                    cv.put(COL_FAV_POSTER_URL, fav.posterUrl);
+                    cv.put(COL_FAV_YEAR, fav.year);
+                    cv.put(COL_FAV_EPISODE_CURRENT, fav.episodeCurrent);
+                    cv.put(COL_FAV_CREATED_AT, fav.createdAt > 0 ? fav.createdAt : System.currentTimeMillis());
+                    db.insertWithOnConflict(TABLE_FAVORITES, null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+                }
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
     }
 }

@@ -59,6 +59,7 @@ import com.filmkit.android44.network.TramHH3DClient;
 import com.filmkit.android44.network.TrustAllManager;
 import com.filmkit.android44.network.TuTienClient;
 import com.filmkit.android44.network.YanHH3DClient;
+import com.filmkit.android44.sync.CloudSyncManager;
 import com.filmkit.android44.util.AppErrorLogger;
 import com.filmkit.android44.util.PlaybackDataHolder;
 import com.google.android.exoplayer2.C;
@@ -283,7 +284,7 @@ public class PlayerActivity extends AppCompatActivity {
             long pos = player.getCurrentPosition();
             long dur = player.getDuration();
             player.pause();
-            saveWatchPositionAsync(pos, dur);
+            saveWatchPositionAsync(pos, dur, true);
         }
         if (webViewPlayer != null && webViewPlayer.getVisibility() == View.VISIBLE) {
             webViewPlayer.onPause();
@@ -2108,6 +2109,10 @@ public class PlayerActivity extends AppCompatActivity {
     }
 
     private void saveWatchPositionAsync(final long positionMs, final long durationMs) {
+        saveWatchPositionAsync(positionMs, durationMs, false);
+    }
+
+    private void saveWatchPositionAsync(final long positionMs, final long durationMs, final boolean flushCloudNow) {
         if (slug == null || slug.trim().isEmpty())
             return;
         // Chỉ lưu URL stream trực tiếp vào lịch sử, tránh lưu trang web embed
@@ -2122,6 +2127,11 @@ public class PlayerActivity extends AppCompatActivity {
                 public void run() {
                     try {
                         dbHelper.saveHistory(item);
+                        CloudSyncManager syncManager = CloudSyncManager.getInstance(PlayerActivity.this);
+                        syncManager.notifyHistorySavedLocally(slug);
+                        if (flushCloudNow) {
+                            syncManager.flushSyncNowAsync();
+                        }
                     } catch (Throwable ignored) {
                     }
                 }

@@ -42,6 +42,7 @@ import com.filmkit.android44.network.TVHayClient;
 import com.filmkit.android44.network.TramHH3DClient;
 import com.filmkit.android44.network.TuTienClient;
 import com.filmkit.android44.network.YanHH3DClient;
+import com.filmkit.android44.sync.CloudSyncManager;
 import com.filmkit.android44.util.AppErrorLogger;
 import com.filmkit.android44.util.PlaybackDataHolder;
 
@@ -254,9 +255,11 @@ public class MovieDetailActivity extends AppCompatActivity {
             if (isFavorite) {
                 MovieItem item = movieDetail.toMovieItem();
                 dbHelper.addFavorite(item);
+                CloudSyncManager.getInstance(this).notifyFavoriteAddedLocally(slug);
                 Toast.makeText(this, "Đã thêm vào Phim Yêu Thích", Toast.LENGTH_SHORT).show();
             } else {
                 dbHelper.removeFavorite(slug);
+                CloudSyncManager.getInstance(this).notifyFavoriteRemovedLocally(slug);
                 Toast.makeText(this, "Đã bỏ khỏi Phim Yêu Thích", Toast.LENGTH_SHORT).show();
             }
             updateFavoriteButton();
@@ -573,14 +576,26 @@ public class MovieDetailActivity extends AppCompatActivity {
         EpisodeItem targetEpisode = null;
         long startPos = 0;
 
-        if (history != null && history.getEpisodeSlug() != null) {
-            // Find that episode in current active server
+        if (history != null && (history.getEpisodeSlug() != null || history.getEpisodeName() != null)) {
+            // 1. Tìm đúng tập trong server đang chọn
             List<EpisodeItem> list = episodeServers.get(currentServerIndex).getServerData();
-            for (EpisodeItem item : list) {
-                if (item.getSlug().equalsIgnoreCase(history.getEpisodeSlug())) {
-                    targetEpisode = item;
-                    startPos = history.getPositionMs();
-                    break;
+            targetEpisode = SourceUtils.findMatchingEpisode(list, history.getEpisodeName(), history.getEpisodeSlug());
+            if (targetEpisode != null) {
+                startPos = history.getPositionMs();
+            } else {
+                // 2. Nếu đồng bộ từ thiết bị khác đang xem server khác (VD: Vietsub/Thuyết Minh), tự chuyển server khớp tập
+                for (int i = 0; i < episodeServers.size(); i++) {
+                    if (i == currentServerIndex || episodeServers.get(i) == null) continue;
+                    EpisodeItem match = SourceUtils.findMatchingEpisode(
+                            episodeServers.get(i).getServerData(),
+                            history.getEpisodeName(),
+                            history.getEpisodeSlug());
+                    if (match != null) {
+                        currentServerIndex = i;
+                        targetEpisode = match;
+                        startPos = history.getPositionMs();
+                        break;
+                    }
                 }
             }
         }

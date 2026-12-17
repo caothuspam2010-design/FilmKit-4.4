@@ -49,6 +49,8 @@ import com.filmkit.android44.network.TVHayClient;
 import com.filmkit.android44.network.TramHH3DClient;
 import com.filmkit.android44.network.TuTienClient;
 import com.filmkit.android44.network.YanHH3DClient;
+import com.filmkit.android44.sync.CloudSyncManager;
+import com.filmkit.android44.sync.SyncPrefs;
 import com.filmkit.android44.update.AppUpdatePrefs;
 import com.filmkit.android44.update.AppUpdater;
 import com.filmkit.android44.util.AppErrorLogger;
@@ -100,6 +102,11 @@ public class MainActivity extends AppCompatActivity {
     private ImageView btnTopHistory;
     private ImageView btnTopSearch;
     private ImageView btnTopLibrary;
+    private ImageView btnTopAccount;
+    private TextView tvSyncAccountTitle;
+    private TextView tvSyncAccountStatus;
+    private Button btnSyncNow;
+    private Button btnAccountAction;
     private Button btnCheckUpdate;
     private Button btnViewErrorLogs;
     private TextView tvAppInfoVersion;
@@ -155,6 +162,21 @@ public class MainActivity extends AppCompatActivity {
     private HistoryAdapter historyAdapter;
 
     private DatabaseHelper dbHelper;
+    private CloudSyncManager cloudSyncManager;
+    private AccountSyncDialogHelper accountSyncDialogHelper;
+    private final CloudSyncManager.SyncStateListener cloudSyncListener = new CloudSyncManager.SyncStateListener() {
+        @Override
+        public void onSyncStateChanged() {
+            if (!isActivitySafe()) {
+                return;
+            }
+            updateCloudSyncUi();
+            refreshContinueWatching();
+            if (currentTab == TAB_LIBRARY) {
+                refreshLibraryData();
+            }
+        }
+    };
     private AppUpdatePrefs updatePrefs;
     private AppUpdater appUpdater;
     private AlertDialog updateProgressDialog;
@@ -207,6 +229,9 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
 
         dbHelper = DatabaseHelper.getInstance(this);
+        cloudSyncManager = CloudSyncManager.getInstance(this);
+        cloudSyncManager.addListener(cloudSyncListener);
+        accountSyncDialogHelper = new AccountSyncDialogHelper(this, cloudSyncManager);
         updatePrefs = new AppUpdatePrefs(this);
         appUpdater = new AppUpdater();
 
@@ -219,23 +244,30 @@ public class MainActivity extends AppCompatActivity {
         setupLibrary();
         setupSwipeRefresh();
         setupUpdateFeature();
+        setupAccountSyncFeature();
 
         updateServerUi();
+        updateCloudSyncUi();
         updateErrorLogButton();
         loadHomeData();
 
         if (updatePrefs.isAutoUpdateEnabled()) {
             checkForAppUpdate(true);
         }
+        cloudSyncManager.syncOnAppStartOrResume(true);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         refreshContinueWatching();
+        updateCloudSyncUi();
         updateErrorLogButton();
         if (currentTab == 2) {
             refreshLibraryData();
+        }
+        if (cloudSyncManager != null) {
+            cloudSyncManager.syncOnAppStartOrResume(false);
         }
         if (pendingInstallApk != null && pendingInstallApk.exists()) {
             File apkToInstall = pendingInstallApk;
@@ -252,6 +284,13 @@ public class MainActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         dismissUpdateProgressDialog();
+        if (accountSyncDialogHelper != null) {
+            accountSyncDialogHelper.destroy();
+            accountSyncDialogHelper = null;
+        }
+        if (cloudSyncManager != null) {
+            cloudSyncManager.removeListener(cloudSyncListener);
+        }
         if (appUpdater != null) {
             appUpdater.shutdown();
             appUpdater = null;
@@ -271,6 +310,11 @@ public class MainActivity extends AppCompatActivity {
         btnTopHistory = findViewById(R.id.btnTopHistory);
         btnTopSearch = findViewById(R.id.btnTopSearch);
         btnTopLibrary = findViewById(R.id.btnTopLibrary);
+        btnTopAccount = findViewById(R.id.btnTopAccount);
+        tvSyncAccountTitle = findViewById(R.id.tvSyncAccountTitle);
+        tvSyncAccountStatus = findViewById(R.id.tvSyncAccountStatus);
+        btnSyncNow = findViewById(R.id.btnSyncNow);
+        btnAccountAction = findViewById(R.id.btnAccountAction);
         btnCheckUpdate = findViewById(R.id.btnCheckUpdate);
         btnViewErrorLogs = findViewById(R.id.btnViewErrorLogs);
         tvAppInfoVersion = findViewById(R.id.tvAppInfoVersion);
@@ -364,6 +408,72 @@ public class MainActivity extends AppCompatActivity {
                     startActivity(new Intent(MainActivity.this, ErrorLogActivity.class));
                 }
             });
+        }
+    }
+
+    private void setupAccountSyncFeature() {
+        View.OnClickListener accountClick = new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (accountSyncDialogHelper != null) {
+                    accountSyncDialogHelper.showAccountEntryDialog();
+                }
+            }
+        };
+        if (btnTopAccount != null) {
+            btnTopAccount.setOnClickListener(accountClick);
+        }
+        if (btnAccountAction != null) {
+            btnAccountAction.setOnClickListener(accountClick);
+        }
+        if (btnSyncNow != null) {
+            btnSyncNow.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (accountSyncDialogHelper != null) {
+                        accountSyncDialogHelper.triggerManualSync();
+                    }
+                }
+            });
+        }
+    }
+
+    private void updateCloudSyncUi() {
+        if (!isActivitySafe() || cloudSyncManager == null) {
+            return;
+        }
+        boolean loggedIn = cloudSyncManager.isLoggedIn();
+        SyncPrefs prefs = cloudSyncManager.getPrefs();
+        if (btnTopAccount != null) {
+            if (loggedIn) {
+                btnTopAccount.setColorFilter(ContextCompat.getColor(this, R.color.badge_episode));
+            } else {
+                btnTopAccount.clearColorFilter();
+            }
+        }
+        if (tvSyncAccountTitle != null) {
+            if (loggedIn) {
+                String profile = prefs.getProfileName();
+                tvSyncAccountTitle.setText("☁️ @" + prefs.getUsername()
+                        + ("default".equals(profile) ? "" : " • " + profile));
+            } else {
+                tvSyncAccountTitle.setText("☁️ Chưa đăng nhập sao lưu");
+            }
+        }
+        if (tvSyncAccountStatus != null) {
+            if (loggedIn) {
+                String st = prefs.getLastSyncStatus();
+                String time = cloudSyncManager.getFormattedLastSyncTime();
+                tvSyncAccountStatus.setText(!st.isEmpty() ? (st + " (" + time + ")") : ("Đồng bộ: " + time));
+            } else {
+                tvSyncAccountStatus.setText("Đăng nhập để đồng bộ phim đang xem & yêu thích giữa nhiều TV/điện thoại");
+            }
+        }
+        if (btnSyncNow != null) {
+            btnSyncNow.setVisibility(loggedIn ? View.VISIBLE : View.GONE);
+        }
+        if (btnAccountAction != null) {
+            btnAccountAction.setText(loggedIn ? "⚙️ Tài khoản" : "👤 Đăng nhập");
         }
     }
 
@@ -1211,6 +1321,9 @@ public class MainActivity extends AppCompatActivity {
                             return;
                         }
                         dbHelper.deleteHistory(item.getSlug());
+                        if (cloudSyncManager != null) {
+                            cloudSyncManager.notifyHistoryDeletedLocally(item.getSlug());
+                        }
                         continueWatchingAdapter.removeItem(position);
                         if (continueWatchingAdapter.getItemCount() == 0 && layoutSectionContinue != null) {
                             layoutSectionContinue.setVisibility(View.GONE);
@@ -1249,7 +1362,13 @@ public class MainActivity extends AppCompatActivity {
                     || lowerSaved.contains("fbcdn.net")
                     || lowerSaved.contains("tiktokcdn.com")
                     || lowerSaved.contains("hlsurl")
-                    || lowerSaved.contains("hlshd02");
+                    || lowerSaved.contains("hlshd01")
+                    || lowerSaved.contains("hlshd02")
+                    || lowerSaved.contains("vkuser.net")
+                    || lowerSaved.contains("okcdn.ru")
+                    || lowerSaved.contains("streamvsmov")
+                    || lowerSaved.contains("x-expires=")
+                    || lowerSaved.contains("expires=");
             if (needsFreshResolve) {
                 openMovieDetail(item.getSlug());
                 return;
@@ -1356,6 +1475,9 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
                 dbHelper.deleteHistory(item.getSlug());
+                if (cloudSyncManager != null) {
+                    cloudSyncManager.notifyHistoryDeletedLocally(item.getSlug());
+                }
                 historyAdapter.removeItem(position);
                 if (historyAdapter.getItemCount() == 0) {
                     tvEmptyHistory.setVisibility(View.VISIBLE);
@@ -2177,9 +2299,14 @@ public class MainActivity extends AppCompatActivity {
         btnClearHistory.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                List<WatchHistoryItem> previous = dbHelper.getAllHistory();
                 dbHelper.clearAllHistory();
+                if (cloudSyncManager != null) {
+                    cloudSyncManager.notifyAllHistoryClearedLocally(previous);
+                }
                 historyAdapter.setHistoryList(new ArrayList<WatchHistoryItem>());
                 tvEmptyHistory.setVisibility(View.VISIBLE);
+                refreshContinueWatching();
                 Toast.makeText(MainActivity.this, "Đã xóa toàn bộ lịch sử", Toast.LENGTH_SHORT).show();
             }
         });

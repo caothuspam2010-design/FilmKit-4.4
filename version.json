@@ -1,6 +1,6 @@
 {
-  "versionCode": 30,
-  "versionName": "1.9.2",
-  "apkUrl": "https://github.com/caothuspam2010-design/FilmKit-4.4/releases/download/v1.9.2/FilmKit-v1.9.2-Android4.4.apk",
-  "changelog": "- Sửa triệt để lỗi nguồn YanHH3D.you không phát được trên đa số phim/tập (Già Thiên, Tiên Nghịch, Mục Thần Ký, Thôn Phệ Tinh Không...): nhận diện chuẩn luồng HLS trực tiếp /stream/m3u8/*.m3u8 (1080- o1) và /file/.../master.m3u8 (1080+ embed) vào ExoPlayer + PngTsDataSource thay vì đẩy nhầm sang WebView\n- Tối ưu thứ tự ưu tiên chất lượng cho Android 4.4 TV (1080 -> 1080- -> 1080+ -> HD 720p MP4 fbcdn -> 4K), lọc bỏ player.abyssplayer.com/dailymotion, tăng timeout phân giải và làm mới link có chữ ký fbcdn/tiktokcdn khi phát tiếp\n- Bổ sung IP dự phòng DNS cho toàn bộ cụm scontent-sin2-{2..10}-xx.streamrpt2.site và tiktokcdn.com; tự động chuyển tiếp các mục yêu thích/lịch sử YanHH3D.ee cũ sang YanHH3D.you"
+  "versionCode": 31,
+  "versionName": "2.0.0",
+  "apkUrl": "https://github.com/caothuspam2010-design/FilmKit-4.4/releases/download/v2.0.0/FilmKit-v2.0.0-Android4.4.apk",
+  "changelog": "- Nâng cấp lớn: Thêm chế độ Đăng nhập tài khoản & Sao lưu đám mây (GitHub Private Gist qua Conscrypt HTTPS) tự động đồng bộ lịch sử phim đang xem và phim yêu thích giữa nhiều TV/điện thoại mà không mất tiến độ\n- Hỗ trợ 3 cách đăng nhập thân thiện cả TV lẫn điện thoại: Ghép nối TV bằng điện thoại qua Wi-Fi (mã PIN 6 số, không cần gõ mật khẩu bằng remote), nhập Token 1 chạm trên điện thoại, và GitHub Device Flow mã 8 ký tự\n- Bộ gộp dữ liệu thông minh theo mốc thời gian (giữ nguyên dữ liệu cục bộ, không mất lịch sử khi đăng nhập/đăng xuất, hỗ trợ nhiều hồ sơ xem) và tự tìm đúng tập/server khi xem tiếp trên máy khác\n- Xác thực toàn bộ 8/8 nguồn phát HLS: bổ sung DNS dự phòng & Referer cho hlshd01.site (Trạm HH3D), s6.kkphimplayer6.com (TVHay), api.github.com và gist.githubusercontent.com"
 }

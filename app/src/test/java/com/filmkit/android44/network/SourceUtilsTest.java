@@ -441,6 +441,9 @@ public class SourceUtilsTest {
                 "https://play.tramhh3d.biz/",
                 SourceUtils.getPlayerRefererForUrl("https://hlsurl.site/m3u8/demo.m3u8", "tramhh3d_tien-nghich"));
         assertEquals(
+                "https://play.tramhh3d.biz/",
+                SourceUtils.getPlayerRefererForUrl("https://hlshd01.site/media/demo/segment-0000.png", "tramhh3d_tien-nghich"));
+        assertEquals(
                 "https://tutien.com.vn/",
                 SourceUtils.getPlayerRefererForUrl("", "tutien_tien-nghich"));
     }

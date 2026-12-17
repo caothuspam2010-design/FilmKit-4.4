@@ -1,14 +1,30 @@
-# FilmKit v1.9.2 - Ứng dụng xem phim Online cho Android 4.4 KitKat & Android TV Box
+# FilmKit v2.0.0 - Ứng dụng xem phim Online cho Android 4.4 KitKat & Android TV Box
 
-Ứng dụng xem phim trực tuyến được thiết kế và tối ưu hóa chuyên sâu dành riêng cho hệ điều hành **Android 4.4 KitKat (API level 19)** trở lên và các dòng Android TV Box thế hệ cũ, giữ lại **8 nguồn phát trực tiếp HLS ổn định đã xác thực** và tích hợp **tự động kiểm tra, tải và cài đặt bản cập nhật từ GitHub** với thư viện **Conscrypt BoringSSL (TLS 1.3 / TLS 1.2 AEAD GCM)**.
+Ứng dụng xem phim trực tuyến được thiết kế và tối ưu hóa chuyên sâu dành riêng cho hệ điều hành **Android 4.4 KitKat (API level 19)** trở lên và các dòng Android TV Box thế hệ cũ, giữ lại **8 nguồn phát trực tiếp HLS ổn định đã xác thực**, hỗ trợ **đăng nhập & đồng bộ lịch sử phim đang xem trên nhiều thiết bị (GitHub Private Gist)**, và tích hợp **tự động kiểm tra, tải và cài đặt bản cập nhật từ GitHub** với thư viện **Conscrypt BoringSSL (TLS 1.3 / TLS 1.2 AEAD GCM)**.
 
 ---
 
-## 📱 File APK mới nhất (v1.9.2)
+## 📱 File APK mới nhất (v2.0.0)
 * **GitHub Releases**: [https://github.com/caothuspam2010-design/FilmKit-4.4/releases/latest](https://github.com/caothuspam2010-design/FilmKit-4.4/releases/latest)
 * **Link cập nhật tự động (gắn sẵn trong app)**: `https://raw.githubusercontent.com/caothuspam2010-design/FilmKit-4.4/main/version.json`
-* **Tên file**: `FilmKit-v1.9.2-Android4.4.apk` (và bản sao `FilmKit-Android4.4.apk` tại thư mục gốc sau khi build)
-* **Phiên bản**: Version Code: `30` - Version Name: `1.9.2`
+* **Tên file**: `FilmKit-v2.0.0-Android4.4.apk` (và bản sao `FilmKit-Android4.4.apk` tại thư mục gốc sau khi build)
+* **Phiên bản**: Version Code: `31` - Version Name: `2.0.0`
+
+---
+
+## 🚀 Các nâng cấp mới trong phiên bản v2.0.0
+
+* **Chế độ Đăng nhập & Đồng bộ lịch sử xem trên nhiều thiết bị (`com.filmkit.android44.sync`)**:
+  * Sao lưu riêng tư toàn bộ **Lịch sử phim đang xem** (tập đang xem, vị trí giây, thời lượng) và **Phim yêu thích** lên **GitHub Private Gist** qua HTTPS thuần (`OkHttp + Conscrypt TLS 1.3/1.2`, không cần Google Play Services — chạy mượt trên cả Android 4.4.2 TV Box lẫn điện thoại mới).
+  * **3 cách đăng nhập tiện lợi**:
+    1. **Ghép nối TV bằng điện thoại qua Wi-Fi (`TvLoginPairingServer`)**: TV hiện địa chỉ nội bộ + mã PIN 6 số, mở trình duyệt điện thoại dán Token quyền `gist` là TV tự đăng nhập ngay (không phải gõ bằng remote TV).
+    2. **Nhập Token trực tiếp trên điện thoại**: 1 chạm mở trang tạo Token GitHub đã tick sẵn quyền `gist`.
+    3. **GitHub Device Flow (mã 8 ký tự)**: Đăng nhập từ xa qua `github.com/login/device`.
+  * **Bộ gộp lịch sử thông minh (`SyncMergeEngine`)**: Giữ bản xem mới hơn giữa các thiết bị, ghi nhận xóa có mốc thời gian (tombstone) để không phục hồi nhầm phim đã xóa, tự lọc link có chữ ký ngắn hạn khi tải lên đám mây, hỗ trợ nhiều **Hồ sơ xem (Profile)** và giữ nguyên dữ liệu cục bộ khi đăng xuất.
+  * **Tự động đồng bộ nền (`CloudSyncManager`)**: Đồng bộ khi mở app, khi tạm dừng/thoát trình phát, khi đổi tập, khi thêm/xóa yêu thích hoặc xóa lịch sử; cải tiến `MovieDetailActivity` tự dò khớp đúng tập & server khi mở tiếp trên thiết bị khác.
+* **Kiểm tra & gia cố toàn bộ 8/8 nguồn phát HLS**:
+  * Xác thực trực tiếp cả 8 nguồn đang bật (`PhimAPI/KKPhim`, `HHTM.shop`, `HH3DHay.shop`, `YanHH3D.you`, `Tu Tiên TV`, `Trạm HH3D`, `PhimMoi`, `TVHay`).
+  * Bổ sung `hlshd01.site` (Trạm HH3D), `s6.kkphimplayer6.com` (TVHay), `api.github.com` và `gist.githubusercontent.com` vào `FallbackDns`, đồng thời thêm `Referer: https://play.tramhh3d.biz/` cho `hlshd01.site` trong `SourceUtils`.
 
 ---
 
@@ -177,4 +193,4 @@
 ```powershell
 powershell -ExecutionPolicy Bypass -File build_apk.ps1
 ```
-File APK đầu ra nằm tại: `app\build\outputs\apk\debug\FilmKit-v1.9.2-Android4.4.apk` và được sao chép tự động ra thư mục gốc: `FilmKit-v1.9.2-Android4.4.apk` & `FilmKit-Android4.4.apk`.
+File APK đầu ra nằm tại: `app\build\outputs\apk\debug\FilmKit-v2.0.0-Android4.4.apk` và được sao chép tự động ra thư mục gốc: `FilmKit-v2.0.0-Android4.4.apk` & `FilmKit-Android4.4.apk`.

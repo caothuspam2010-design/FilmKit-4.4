@@ -57,6 +57,7 @@ public class FallbackDns implements Dns {
         registerHost("s3.phim1280.tv", new int[]{85, 149, 233, 210}, new int[]{85, 149, 232, 18});
         registerHost("s4.phim1280.tv", new int[]{37, 77, 84, 18}, new int[]{85, 149, 232, 106}, new int[]{85, 149, 232, 130});
         registerHost("s5.phim1280.tv", new int[]{37, 77, 84, 18}, new int[]{85, 149, 232, 106}, new int[]{85, 149, 232, 130});
+        registerHost("s6.kkphimplayer6.com", new int[]{85, 149, 232, 122}, new int[]{85, 149, 232, 138}, new int[]{85, 149, 233, 242}, new int[]{85, 149, 233, 250});
         registerHost("a.kvp1202.com", new int[]{37, 77, 84, 18}, new int[]{85, 149, 232, 106}, new int[]{85, 149, 232, 130});
         registerHost("m.defifa.com", new int[]{104, 21, 35, 122}, new int[]{172, 67, 221, 43});
         registerHost("streamrpt2.site", new int[]{104, 21, 71, 186}, new int[]{172, 67, 148, 17});
@@ -96,14 +97,17 @@ public class FallbackDns implements Dns {
         registerHost("tramhh3d.biz", new int[]{172, 67, 207, 33}, new int[]{104, 21, 22, 217});
         registerHost("play.tramhh3d.biz", new int[]{172, 67, 207, 33}, new int[]{104, 21, 22, 217});
         registerHost("hlsurl.site", new int[]{172, 67, 158, 130}, new int[]{104, 21, 33, 36});
+        registerHost("hlshd01.site", new int[]{104, 21, 69, 112}, new int[]{172, 67, 207, 189});
         registerHost("hlshd02.site", new int[]{172, 67, 150, 5}, new int[]{104, 21, 11, 185});
         registerHost("tutien.com.vn", new int[]{172, 67, 196, 104}, new int[]{104, 21, 21, 47});
         registerHost("api.tutien.com.vn", new int[]{172, 67, 196, 104}, new int[]{104, 21, 21, 47});
         registerHost("img.tutien.com.vn", new int[]{172, 67, 196, 104}, new int[]{104, 21, 21, 47});
         registerHost("x3.tutien.com.vn", new int[]{172, 67, 196, 104}, new int[]{104, 21, 21, 47});
-        // GitHub auto-update hosts
+        // GitHub auto-update & cloud sync hosts
         registerHost("github.com", new int[]{20, 205, 243, 166}, new int[]{140, 82, 114, 4});
+        registerHost("api.github.com", new int[]{20, 205, 243, 168}, new int[]{140, 82, 114, 6});
         registerHost("raw.githubusercontent.com", new int[]{185, 199, 108, 133}, new int[]{185, 199, 109, 133}, new int[]{185, 199, 110, 133}, new int[]{185, 199, 111, 133});
+        registerHost("gist.githubusercontent.com", new int[]{185, 199, 108, 133}, new int[]{185, 199, 109, 133}, new int[]{185, 199, 110, 133}, new int[]{185, 199, 111, 133});
         registerHost("objects.githubusercontent.com", new int[]{185, 199, 108, 133}, new int[]{185, 199, 109, 133}, new int[]{185, 199, 110, 133}, new int[]{185, 199, 111, 133});
         registerHost("release-assets.githubusercontent.com", new int[]{185, 199, 108, 133}, new int[]{185, 199, 109, 133}, new int[]{185, 199, 110, 133}, new int[]{185, 199, 111, 133});
     }
